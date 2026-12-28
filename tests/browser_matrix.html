@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<title>Teacher Skill 屏幕验收</title>
+<style>body{font:17px/1.5 system-ui;margin:25px;color:#19352c}iframe{position:absolute;left:-2200px;top:0;border:0;height:850px}td,th{padding:6px 14px;text-align:left;border-bottom:1px solid #d8ddd8}a{color:#126c5a}pre{white-space:pre-wrap}</style>
+<h1>Teacher Skill 浏览器回归</h1>
+<p><a href="index.html">首页</a>　<a href="unit-01-01.html">第一课</a>　<a href="practice-control.html">无目录练习</a></p>
+<h2 id="summary">检测中</h2>
+<table><thead><tr><th>视口</th><th>首页</th><th>第一课</th><th>纯题卡</th><th>练习正文</th><th>最小按键高度</th></tr></thead><tbody></tbody></table>
+<pre></pre>
+<script>
+(async()=>{
+ const problems=[], log=document.querySelector('pre');
+ let total=0;
+ for(const width of [360,390,768,1024,1440]){
+   const values=[width]; let min=Infinity, article=0;
+   for(const name of ['index','unit-01-01','practice-control']){
+     const f=document.createElement('iframe'); f.width=width;
+     f.src=name+'.html'; document.body.append(f);
+     await new Promise(resolve=>f.onload=resolve);
+     const d=f.contentDocument;
+     await d.fonts.ready;
+     const fail=msg=>problems.push([width,name,msg].join(' '));
+     const before=problems.length;
+     const check=()=>{
+       if(d.documentElement.scrollWidth>width+1)fail('页面横向溢出 '+d.documentElement.scrollWidth);
+       for(const el of d.querySelectorAll('button,.btn,.pick,.quiz-option,select,textarea')){
+         const box=el.getBoundingClientRect(); if(!box.width)continue;
+         if(box.left < -1 || box.right>width+1)fail('控件超出视口 '+el.className);
+         if(el.matches('button,.btn,.pick,.quiz-option,select')) min=Math.min(min,box.height);
+         if(box.height<32) fail('控件过矮 '+el.className);
+       }
+     };
+     check();
+     if(name==='practice-control'){
+       article=Math.round(d.querySelector('main').getBoundingClientRect().width);
+       if(width>=1024 && article<640)fail('正文过窄');
+       if(d.querySelector('.toc')||!d.querySelector('textarea.quiz-text'))fail('题卡或目录错误');
+       const c=d.querySelector('input');c.click();if(!c.checked)fail('选择失败');
+       if(!d.querySelector('.quick').textContent)fail('缺少即时反馈');
+     }
+     if(name==='index' && !d.querySelector('.primary-next'))fail('缺少主入口');
+     if(name==='unit-01-01'){
+       d.querySelector('.deck-toc a[data-step="1"]').click();
+       if(!d.querySelector('.deck-step.active .pick'))fail('首屏预测缺失');
+       for(const el of d.querySelectorAll('.deck-toc a[data-step]')){el.click();check();}
+       if(!d.querySelector('.deck-step.active .quiz-card'))fail('末步题卡不可见');
+       if(d.querySelector('.quiz-answer').getBoundingClientRect().height)fail('检测解法提前可见');
+       d.querySelector('.scaffold summary').click();
+       if(!d.querySelector('.aid-status').textContent)fail('未标记帮助');
+       d.querySelector('.deck-toc a[data-step="1"]').click();
+     }
+     values.push(problems.length===before?'通过':'失败');total++; f.remove();
+   }
+   const row=document.querySelector('tbody').insertRow();
+   for(const x of [...values,article+' px',Math.floor(min)+' px'])row.insertCell().textContent=x;
+ }
+ log.textContent=problems.join('\n');
+ document.querySelector('#summary').textContent=total+' 组页面 · '+problems.length+' 处异常';
+})().catch(e=>document.querySelector('pre').textContent=e.stack);
+</script>
+</html>
