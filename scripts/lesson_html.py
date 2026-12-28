@@ -29,6 +29,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html
 import json
 import math
@@ -38,6 +39,11 @@ import unicodedata
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+if __package__:
+    from . import classroom
+else:
+    import classroom
 
 VERSION = "4.3.3"
 DEFAULT_OUTPUT_DIR = "讲义"
@@ -429,6 +435,15 @@ class MarkdownRenderer:
                     code_lines.append(lines[j])
                     j += 1
                 code = "\n".join(code_lines)
+                if lang.lower() in ("predict", "walkthrough"):
+                    try:
+                        out.append(classroom.render_block(lang.lower(), code))
+                    except (ValueError, TypeError) as exc:
+                        message = "%s：%s" % (lang, exc)
+                        _warn(message)
+                        out.append('<div class="quiz-error">%s</div>' % html.escape(message))
+                    i = j + 1
+                    continue
                 if lang.lower() == "quiz":
                     try:
                         data = json.loads(code)
@@ -438,9 +453,9 @@ class MarkdownRenderer:
                             raise ValueError('quiz 需要 {"questions": [...]} 结构')
                         if self.quiz is None:
                             self.quiz = data
+                            out.append("<!--QUIZ-->")
                         else:
                             self.quiz["questions"].extend(data["questions"])
-                        out.append("<!--QUIZ-->")
                     except (ValueError, TypeError) as exc:
                         self.quiz_error = str(exc)
                         out.append(
@@ -1122,20 +1137,10 @@ details.answer .answer-body>*:last-child{margin-bottom:0}
 
 LESSON_JS = r"""
 (function(){
-  var toggle=document.getElementById('toggle-answers');
-  if(toggle){
-    toggle.addEventListener('click',function(){
-      var all=Array.prototype.slice.call(document.querySelectorAll('details.answer,details.quiz-answer'));
-      if(!all.length){return;}
-      var anyClosed=all.some(function(d){return !d.open;});
-      all.forEach(function(d){d.open=anyClosed;});
-      toggle.textContent=anyClosed?'收起全部答案':'展开全部答案';
-    });
-  }
   var printBtn=document.getElementById('print-btn');
   if(printBtn){printBtn.addEventListener('click',function(){window.print();});}
   var links=Array.prototype.slice.call(document.querySelectorAll('.toc a[href^="#"]'));
-  if(links.length && 'IntersectionObserver' in window){
+  if(!document.querySelector('.deck') && links.length && 'IntersectionObserver' in window){
     var map={};
     links.forEach(function(a){map[decodeURIComponent(a.getAttribute('href').slice(1))]=a;});
     var obs=new IntersectionObserver(function(entries){
@@ -1340,8 +1345,7 @@ QUIZ_JS = r"""
   var submissionBox=card.querySelector('.quiz-submission');
   var submitBtn=card.querySelector('.quiz-submit');
   var copyBtn=card.querySelector('.quiz-copy');
-  var revealBtn=card.querySelector('.quiz-reveal');
-  var storageKey='teacher-quiz:'+(card.dataset.course||'')+':'+(card.dataset.unit||'');
+  var storageKey='teacher-quiz:'+location.pathname+':'+card.dataset.sheet;
 
   function questions(){
     return Array.prototype.slice.call(card.querySelectorAll('.quiz-question'));
@@ -1403,9 +1407,9 @@ QUIZ_JS = r"""
     try{draft=JSON.parse(raw);}catch(e){return;}
     if(!Array.isArray(draft)){return;}
     draft.forEach(function(item){
-      var q=card.querySelector('.quiz-question[data-qid="'+item.id+'"]');
+      var q=questions().find(function(el){return item && el.dataset.qid===item.id;});
       if(!q){return;}
-      var radio=q.querySelector('input[type=radio][value="'+item.value+'"]');
+      var radio=Array.from(q.querySelectorAll('input[type=radio]')).find(function(el){return el.value===item.value;});
       if(radio){radio.checked=true;return;}
       var ta=q.querySelector('textarea');
       if(ta){ta.value=item.value||'';}
@@ -1414,6 +1418,8 @@ QUIZ_JS = r"""
   function saveAndCount(){
     saveDraft();
     updateCount();
+    setStatus('');
+    if(submissionBox){submissionBox.hidden=true;}
   }
   card.addEventListener('change',saveAndCount);
   card.addEventListener('input',saveAndCount);
@@ -1426,7 +1432,7 @@ QUIZ_JS = r"""
     submissionBox.value=text;
     submissionBox.focus();
     submissionBox.select();
-    try{document.execCommand('copy');setStatus('已复制提交文本，粘贴到聊天发给 AI。','ok');}
+    try{if(!document.execCommand('copy')){throw new Error('manual');}setStatus('已复制提交文本，粘贴到聊天发给 AI。','ok');}
     catch(e){setStatus('请手动复制下面的提交文本。','err');}
   }
   if(copyBtn){
@@ -1441,16 +1447,11 @@ QUIZ_JS = r"""
       }
     });
   }
-  if(revealBtn){
-    revealBtn.addEventListener('click',function(){
-      var all=Array.prototype.slice.call(card.querySelectorAll('details.quiz-answer'));
-      var anyClosed=all.some(function(d){return !d.open;});
-      all.forEach(function(d){d.open=anyClosed;});
-      revealBtn.textContent=anyClosed?'收起参考答案':'查看参考答案';
-    });
-  }
   if(submitBtn){
     submitBtn.addEventListener('click',function(){
+      if(!collect().some(function(a){return a.value.trim();})){
+        setStatus('至少试答一道题，再交给老师。','err');return;
+      }
       var url='';
       var apiPath=card.dataset.apiPath||'';
       try{
@@ -1476,6 +1477,8 @@ QUIZ_JS = r"""
       }
       var headers={'Content-Type':'application/json'};
       if(card.dataset.apiToken){headers['x-teacher-token']=card.dataset.apiToken;}
+      submitBtn.disabled=true;
+      var sent=JSON.stringify(collect());
       setStatus('正在提交…');
       fetch(url,{
         method:'POST',
@@ -1485,11 +1488,14 @@ QUIZ_JS = r"""
         if(!r.ok){throw new Error('HTTP '+r.status);}
         return r.json();
       }).then(function(){
-        setStatus('已提交！去聊天告诉 AI：答好了。','ok');
+        if(sent!==JSON.stringify(collect())){
+          setStatus('已提交上一版，当前修改还没有提交。');return;
+        }
+        setStatus('已提交，回到对话告诉老师“答好了”。','ok');
       }).catch(function(){
         setStatus('提交失败（本地服务未启动？）。已生成提交文本，请复制到聊天。','err');
         fallbackCopy(submissionText());
-      });
+      }).finally(function(){submitBtn.disabled=false;});
     });
   }
 })();
@@ -1501,7 +1507,18 @@ DECK_JS = r"""
   if(!deck){return;}
   var steps=Array.prototype.slice.call(deck.querySelectorAll('.deck-step'));
   if(!steps.length){return;}
+  var start=steps[0].querySelector('.intro-skip')?1:0;
   var links=Array.prototype.slice.call(document.querySelectorAll('.deck-toc a[data-step]'));
+  if(start && links[0]){links[0].parentElement.hidden=true;}
+  if(steps.length===1){
+    deck.querySelector('.deck-top').hidden=true;
+    deck.querySelector('.deck-controls').hidden=true;
+  }
+  var menu=document.getElementById('step-menu');
+  links.forEach(function(a,i){
+    if(i>=start && menu){menu.add(new Option((i?i+'  ·  ':'')+a.textContent,i));}
+  });
+  if(menu){menu.addEventListener('change',function(){show(Number(menu.value),true);});}
   var bar=deck.querySelector('.deck-progress > i');
   var counter=deck.querySelector('.deck-counter');
   var readEl=deck.querySelector('.deck-read');
@@ -1511,7 +1528,7 @@ DECK_JS = r"""
   var total=parseInt(deck.getAttribute('data-total'),10);
   if(!total){total=Math.max(0,steps.length-1);}
   var visited={};
-  var visitKey='teacher-deck:'+location.pathname;
+  var visitKey='teacher-deck:'+location.pathname+':'+links.map(function(a){return a.textContent;}).join('|');
   try{visited=JSON.parse(localStorage.getItem(visitKey)||'{}')||{};}catch(e){visited={};}
   function saveVisited(){
     try{localStorage.setItem(visitKey,JSON.stringify(visited));}catch(e){}
@@ -1523,14 +1540,16 @@ DECK_JS = r"""
       a.classList.toggle('visited',seen);
       if(seen && i>0){count++;}
     });
-    if(readEl){readEl.textContent='已读 '+count+'/'+total;}
+    if(readEl){readEl.textContent='看过 '+count+'/'+total;}
   }
   function markVisited(index){
     if(!visited[index]){visited[index]=true;saveVisited();}
     renderVisited();
   }
   function show(index,scroll){
-    current=Math.max(0,Math.min(steps.length-1,index));
+    current=Math.max(start,Math.min(steps.length-1,index));
+    if(menu){menu.value=String(current);}
+    try{localStorage.setItem(visitKey+':at',String(current));}catch(e){}
     steps.forEach(function(step,i){
       var active=i===current;
       step.classList.toggle('active',active);
@@ -1543,24 +1562,36 @@ DECK_JS = r"""
     if(bar){bar.style.width=(total?current/total*100:0)+'%';}
     if(counter){counter.textContent=current===0?'开始':current+' / '+total;}
     markVisited(current);
-    if(prev){prev.disabled=current===0;}
-    if(next){next.disabled=current===steps.length-1;}
+    if(prev){prev.disabled=current===start;}
+    if(next){
+      next.textContent=current===steps.length-1?'回到开头 ↑':'下一步 →';
+      next.hidden=steps.length-start<2;
+    }
+    document.body.classList.toggle('last-step',current===steps.length-1);
+    if(scroll){steps[current].tabIndex=-1;steps[current].focus({preventScroll:true});}
     try{history.replaceState(null,'','#step-'+(current+1));}catch(e){}
-    if(scroll){window.scrollTo({top:0,behavior:'smooth'});}
+    if(scroll){window.scrollTo({top:0,behavior:'instant'});}
   }
   if(prev){prev.addEventListener('click',function(){show(current-1,true);});}
-  if(next){next.addEventListener('click',function(){show(current+1,true);});}
+  if(next){next.addEventListener('click',function(){show(current===steps.length-1?start:current+1,true);});}
   links.forEach(function(a,i){
     a.addEventListener('click',function(ev){ev.preventDefault();show(i,true);});
   });
   document.addEventListener('keydown',function(ev){
+    if(ev.altKey || ev.ctrlKey || ev.metaKey || document.querySelector('dialog[open]')){return;}
     if(ev.target && /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)){return;}
     if(ev.key==='ArrowLeft'){show(current-1,true);}
     if(ev.key==='ArrowRight'){show(current+1,true);}
   });
   var match=/^#step-(\d+)$/.exec(location.hash||'');
   renderVisited();
-  show(match?parseInt(match[1],10)-1:0,false);
+  var resume=start;
+  try{resume=Number(localStorage.getItem(visitKey+':at'))||start;}catch(e){}
+  show(match?parseInt(match[1],10)-1:resume,false);
+  window.addEventListener('hashchange',function(){
+    var target=/^#step-(\d+)$/.exec(location.hash);
+    if(target){show(parseInt(target[1],10)-1,true);}
+  });
 })();
 """
 
@@ -1741,9 +1772,12 @@ def render_quiz_card(
         else:
             body = (
                 '<textarea class="quiz-text" data-qid="%s" '
-                'placeholder="在这里写答案或关键步骤；也可以只写你的思路"></textarea>'
+                'aria-label="作答" placeholder="写下判断和关键理由…"></textarea>'
                 % _escape(qid)
             )
+        hint = str(question.get("hint") or "").strip()
+        if hint:
+            body += '<details class="hint scaffold"><summary>给我一点提示</summary><div class="answer-body">%s</div></details>' % _inline(hint)
         answer = question.get("answer")
         explanation = str(question.get("explanation") or "").strip()
         answer_parts: List[str] = []
@@ -1754,7 +1788,7 @@ def render_quiz_card(
         answer_html = ""
         if answer_parts:
             answer_html = (
-                '<details class="quiz-answer"><summary>参考答案</summary>'
+                '<details class="quiz-answer"><summary>对照解法</summary>'
                 '<div class="quiz-explanation">%s</div></details>'
                 % "".join(answer_parts)
             )
@@ -1770,18 +1804,28 @@ def render_quiz_card(
     course = _escape(meta.get("course"))
     unit = _escape(meta.get("unit") or meta.get("order") or "")
     title = _escape(meta.get("title"))
+    fingerprint = hashlib.sha256(json.dumps(questions, sort_keys=True).encode()).hexdigest()[:16]
+    if meta.get("standalone") is True:
+        attrs = ""
+        instructions = "先独立尝试。可复制答案到对话中请老师批改。"
+        actions = '<button class="btn btn-primary quiz-copy" type="button">复制我的答案</button>'
+    else:
+        attrs = ' data-server-url="%s"%s' % (
+            _escape(server_url), _quiz_data_attrs(api_path, workspace, api_token, meta)
+        )
+        instructions = "先独立尝试，再按需看提示。完成后提交给老师。"
+        actions = (
+            '<button class="btn btn-primary quiz-submit" type="button">提交答案</button>'
+            '<button class="btn quiz-copy" type="button">复制提交文本</button>'
+        )
     return (
         '<section class="quiz-card" data-course="%s" data-unit="%s" data-title="%s" '
-        'data-server-url="%s"%s>'
+        'data-sheet="%s"%s>'
         '<div class="quiz-card-head"><strong>答题卡</strong>'
-        "<span>做完点“提交答案”；若本地服务未启动，点“复制提交文本”发到聊天。</span>"
+        "<span>%s</span>"
         '<span class="quiz-count" data-total="%d">已答 0/%d</span></div>'
         "<form class=\"quiz-form\" onsubmit=\"return false\">%s</form>"
-        '<div class="quiz-actions">'
-        '<button class="btn btn-primary quiz-submit" type="button">提交答案</button>'
-        '<button class="btn quiz-copy" type="button">复制提交文本</button>'
-        '<button class="btn quiz-reveal" type="button">查看参考答案</button>'
-        "</div>"
+        '<div class="quiz-actions">%s</div>'
         '<p class="quiz-status" role="status"></p>'
         '<textarea class="quiz-submission" readonly hidden aria-label="提交文本"></textarea>'
         "</section>"
@@ -1789,11 +1833,13 @@ def render_quiz_card(
             course,
             unit,
             title,
-            _escape(server_url),
-            _quiz_data_attrs(api_path, workspace, api_token, meta),
+            fingerprint,
+            attrs,
+            instructions,
             len(blocks),
             len(blocks),
             "".join(blocks),
+            actions,
         )
     )
 
@@ -1822,6 +1868,8 @@ def _render_deck(content_html: str) -> Tuple[str, List[str]]:
     ]
     if preamble:
         intro.append(preamble)
+    elif sections:
+        intro.append('<span class="intro-skip" hidden></span>')
     intro.append("</section>")
     steps.append("".join(intro))
 
@@ -1858,7 +1906,8 @@ def _render_deck_nav(labels: List[str]) -> str:
         )
     return (
         '<nav class="toc deck-toc" aria-label="课件步骤">'
-        '<p class="toc-title">课件步骤</p><ol>%s</ol></nav>' % "".join(items)
+        '<p class="toc-title">本节路线</p><ol>%s</ol></nav>'
+        '<select id="step-menu" aria-label="切换步骤"></select>' % "".join(items)
     )
 
 
@@ -1975,7 +2024,10 @@ def render_lesson_page(
             )
         )
 
+    standalone = meta.get("standalone") is True
     quiz_card = render_quiz_card(quiz, meta, server_url, api_path, workspace, api_token)
+    if standalone:
+        prev_html = next_html = ""
     if quiz_card:
         if "<!--QUIZ-->" in content_html:
             content_html = content_html.replace("<!--QUIZ-->", quiz_card)
@@ -2016,17 +2068,23 @@ def render_lesson_page(
 <meta name="generator" content="teacher.skill v__VERSION__">
 <title>__TITLE__ · __COURSE__</title>
 <style>__CSS__</style>
+<noscript><style>
+.deck-step{display:block!important}.deck-top,.deck-controls,.deck-toc,.walk-nav,.quiz-actions,.topbar-actions,#step-menu,.deck-step:has(.intro-skip){display:none!important}
+.picks{display:block}.pick{display:block;width:100%}.pick::after{content:attr(data-note);display:block}.pick[data-right="1"] b::after{content:" ✓"}
+</style></noscript>
 </head>
 <body class="__BODY_CLASS__">
 <a class="skip" href="#main">跳到正文</a>
 <header class="topbar">
   <div class="topbar-inner">
-    <div class="brand"><span class="logo">T</span><a href="index.html">__COURSE__</a></div>
+    <div class="brand"><span class="logo" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 6Q8 3 2 5V19Q8 17 12 20Q16 17 22 19V5Q16 3 12 6V20"/></svg></span><a href="index.html">__COURSE__</a></div>
     <div class="topbar-actions">
-      <a class="btn back-to-chat" id="back-to-chat" href="#" hidden>← 返回对话</a>
-      <button class="btn" id="theme-btn" type="button">主题：自动</button>
-      <button class="btn" id="toggle-answers" type="button">展开全部答案</button>
-      <button class="btn" id="print-btn" type="button">打印 / PDF</button>
+      __CHAT__
+      <button class="btn" id="ask" type="button">问老师</button>
+      <details class="tools"><summary class="btn">设置</summary><div>
+        <button class="btn" id="theme-btn" type="button">主题：自动</button>
+        <button class="btn" id="print-btn" type="button">打印 / PDF</button>
+      </div></details>
     </div>
   </div>
 </header>
@@ -2034,30 +2092,35 @@ def render_lesson_page(
   __TOC__
   <main class="lesson" id="main">
     <header class="lesson-header">
-      <div class="eyebrow"><a href="index.html">课程讲义</a><span>/</span><span>__UNIT_LABEL__</span></div>
-      <h1>__TITLE__</h1>
-      <div class="meta">__META__</div>
-      __OBJECTIVES__
+      <div class="lesson-id"><span>__UNIT_LABEL__</span><h1>__TITLE__</h1></div>
+      <details class="lesson-info"><summary>学习目标与资料</summary>
+        __OBJECTIVES__<div class="meta">__META__</div>__SOURCES__
+      </details>
     </header>
     <article class="content">
       __CONTENT__
     </article>
     <footer class="lesson-footer">
-      __SOURCES__
       <div class="prevnext">__PREV____NEXT__</div>
       <p class="footer-note">由 teacher.skill v__VERSION__ 生成 · __GENERATED__<br>本页面为本地学习讲义，不依赖网络。</p>
     </footer>
   </main>
 </div>
+__ASK__
 <script>__JS__</script>
 </body>
 </html>
 """
+    if standalone:
+        page = page.replace('<a href="index.html">__COURSE__</a>', '<span>__COURSE__</span>')
+
     replacements = {
         "__VERSION__": VERSION,
         "__TITLE__": html.escape(title),
         "__COURSE__": html.escape(course),
-        "__CSS__": COMMON_CSS + QUIZ_CSS + VIVID_CSS,
+        "__CSS__": COMMON_CSS + QUIZ_CSS + VIVID_CSS + classroom.CSS,
+        "__ASK__": classroom.ASK,
+        "__CHAT__": "" if standalone else '<a class="btn back-to-chat" id="back-to-chat" href="#" hidden>← 返回对话</a>',
         "__BODY_CLASS__": body_class,
         "__TOC__": toc_html,
         "__UNIT_LABEL__": html.escape(unit_label),
@@ -2068,10 +2131,9 @@ def render_lesson_page(
         "__PREV__": prev_html,
         "__NEXT__": next_html,
         "__GENERATED__": date.today().isoformat(),
-        "__JS__": LESSON_JS + QUIZ_JS + DECK_JS + VIVID_JS,
+        "__JS__": LESSON_JS + QUIZ_JS + DECK_JS + VIVID_JS + classroom.JS,
     }
-    for key, value in replacements.items():
-        page = page.replace(key, value)
+    page = re.sub(r"__[A-Z][A-Z_]*?__", lambda m: replacements.get(m[0], m[0]), page)
     return page
 
 

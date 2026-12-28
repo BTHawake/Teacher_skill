@@ -1,0 +1,1123 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="teacher.skill v4.3.3">
+<title>为什么余数要倒着读？ · 计算机组成原理</title>
+<style>
+:root{
+  --bg:#f5f6f8;--card:#ffffff;--text:#1f2328;--muted:#667085;
+  --border:#e4e7ec;--accent:#2563eb;--accent-soft:#eff6ff;
+  --green:#15803d;--green-soft:#ecfdf3;--amber:#b45309;--amber-soft:#fffbeb;
+  --red:#b91c1c;--red-soft:#fef2f2;--purple:#6d28d9;--purple-soft:#f5f3ff;
+  --code-bg:#f1f5f9;--shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.1);
+  --radius:12px;--maxw:860px;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#0f1115;--card:#161a20;--text:#e6e8eb;--muted:#98a2b3;
+    --border:#2a3038;--accent:#60a5fa;--accent-soft:#17233a;
+    --green:#4ade80;--green-soft:#12251a;--amber:#fbbf24;--amber-soft:#2a2110;
+    --red:#f87171;--red-soft:#2a1515;--purple:#c4b5fd;--purple-soft:#211a35;
+    --code-bg:#1c222b;--shadow:0 1px 3px rgba(0,0,0,.4);
+  }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;
+  font-size:16px;line-height:1.85;-webkit-font-smoothing:antialiased;
+}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+.skip{position:absolute;left:-9999px;top:0;background:var(--card);padding:8px 12px;z-index:99}
+.skip:focus{left:8px;top:8px}
+.topbar{
+  position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--card) 92%,transparent);
+  backdrop-filter:blur(8px);border-bottom:1px solid var(--border);
+}
+.topbar-inner{
+  max-width:1180px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;
+  gap:12px;justify-content:space-between;
+}
+.brand{font-weight:700;font-size:15px;display:flex;align-items:center;gap:8px}
+.brand a{color:var(--text)}
+.logo{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:var(--accent);color:#fff;font-size:13px;font-weight:800;line-height:1}
+@media (max-width:900px){
+  .brand .logo{display:inline-flex}
+}
+.topbar-actions{display:flex;align-items:center;gap:8px}
+.btn{
+  appearance:none;border:1px solid var(--border);background:var(--card);color:var(--text);
+  padding:6px 12px;border-radius:8px;font-size:13px;cursor:pointer;line-height:1.4;
+}
+a.btn{display:inline-flex;align-items:center;gap:6px;text-decoration:none}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn-primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn-primary:hover{color:#fff;opacity:.92}
+.back-to-chat{border-color:var(--accent);color:var(--accent)}
+@media (max-width:640px){
+  .topbar-inner{padding:8px 10px;gap:8px}
+  .topbar-actions{gap:4px;flex-wrap:nowrap;overflow-x:auto;max-width:calc(100vw - 68px);scrollbar-width:none}
+  .topbar-actions::-webkit-scrollbar{display:none}
+  .topbar-actions .btn{padding:5px 8px;font-size:11.5px;white-space:nowrap;flex:0 0 auto}
+  .brand{flex:0 0 auto}
+  .brand a{max-width:68px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+[hidden]{display:none!important}
+.shell{max-width:1180px;margin:0 auto;padding:28px 20px 60px;display:grid;grid-template-columns:240px minmax(0,1fr);gap:36px}
+.toc{position:sticky;top:76px;align-self:start;max-height:calc(100vh - 100px);overflow:auto;padding-right:8px}
+.toc-title{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
+.toc ol{list-style:none;margin:0;padding:0;border-left:2px solid var(--border)}
+.toc li{margin:0}
+.toc a{display:block;padding:3px 0 3px 12px;color:var(--muted);font-size:13px;line-height:1.5;border-left:2px solid transparent;margin-left:-2px}
+.toc a:hover{color:var(--accent);text-decoration:none}
+.toc a.active{color:var(--accent);border-left-color:var(--accent);font-weight:600}
+.toc .toc-h3 a{padding-left:24px;font-size:12.5px}
+.lesson{min-width:0}
+.lesson-header{margin-bottom:26px}
+.eyebrow{font-size:13px;color:var(--muted);margin-bottom:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.eyebrow a{color:var(--muted)}
+h1{font-size:32px;line-height:1.3;margin:0 0 14px;letter-spacing:-.01em}
+.meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:18px}
+.chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--border);background:var(--card);color:var(--muted);border-radius:999px;padding:3px 10px;font-size:12.5px}
+.chip.tag{color:var(--accent);background:var(--accent-soft);border-color:transparent}
+.chip.status-done{color:var(--green);background:var(--green-soft);border-color:transparent}
+.chip.status-doing{color:var(--accent);background:var(--accent-soft);border-color:transparent}
+.chip.status-due{color:var(--amber);background:var(--amber-soft);border-color:transparent}
+.chip.mastery{color:var(--purple);background:var(--purple-soft);border-color:transparent}
+.chip.kind{color:var(--purple);background:var(--purple-soft);border-color:transparent}
+.chip.status-todo{color:var(--muted);background:var(--bg)}
+.objectives{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px 20px;margin:20px 0 8px;box-shadow:var(--shadow)}
+.objectives h2{font-size:14px;margin:0 0 8px;color:var(--muted);letter-spacing:.05em}
+.objectives ul{margin:0;padding-left:20px}
+.objectives li{margin:3px 0}
+.content{font-size:16px}
+.content h2{font-size:23px;margin:36px 0 12px;padding-left:12px;border-left:4px solid var(--accent);line-height:1.45}
+.content h3{font-size:18.5px;margin:26px 0 8px}
+.content h4{font-size:16.5px;margin:20px 0 6px;color:var(--muted)}
+.content p{margin:10px 0}
+.content ul,.content ol{padding-left:24px;margin:10px 0}
+.content li{margin:4px 0}
+.content li.task{list-style:none;margin-left:-20px}
+.content strong{font-weight:700}
+.content hr{border:0;border-top:1px solid var(--border);margin:26px 0}
+.content blockquote{
+  margin:16px 0;padding:10px 16px;border-left:4px solid var(--border);
+  background:var(--card);border-radius:0 8px 8px 0;color:var(--muted);
+}
+.content blockquote p{margin:4px 0}
+.content code{
+  font-family:"Cascadia Code","JetBrains Mono",Consolas,"Courier New",monospace;
+  font-size:.92em;background:var(--code-bg);padding:2px 5px;border-radius:5px;
+}
+.math{font-family:"Cambria Math","STIX Two Math",Georgia,serif;font-style:italic;white-space:nowrap}
+.content pre.code{
+  background:#0f172a;color:#e2e8f0;border-radius:10px;padding:16px 18px;
+  overflow:auto;line-height:1.65;font-size:13.5px;margin:14px 0;border:1px solid var(--border);
+}
+.content pre.code code{background:none;padding:0;color:inherit;font-size:inherit}
+.content pre.code::before{
+  content:attr(class);display:block;color:#94a3b8;font-size:11px;margin-bottom:6px;
+  font-family:inherit;text-transform:uppercase;letter-spacing:.05em;
+}
+.content pre.language-python::before{content:"python"}
+.content pre.language-c::before{content:"c"}
+.content pre.language-cpp::before{content:"c++"}
+.content pre.language-javascript::before{content:"javascript"}
+.content pre.language-js::before{content:"javascript"}
+.content pre.language-bash::before{content:"bash"}
+.content pre.language-sql::before{content:"sql"}
+.content pre.language-html::before{content:"html"}
+.content pre.language-json::before{content:"json"}
+.content pre.language-text::before{content:"text"}
+.content pre.code::before{opacity:.7}
+.content pre.code:not([class*="language-"])::before{content:"";display:none}
+.diagram{margin:18px 0;padding:14px;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);overflow:auto;text-align:center}
+.diagram svg{max-width:100%;height:auto}
+.table-wrap{overflow:auto;margin:16px 0;border:1px solid var(--border);border-radius:10px}
+.content table{border-collapse:collapse;width:100%;font-size:14.5px;background:var(--card)}
+.content th,.content td{padding:9px 12px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+.content th{background:var(--bg);font-weight:700;white-space:nowrap}
+.content tr:last-child td{border-bottom:0}
+.content tbody tr:hover{background:color-mix(in srgb,var(--accent-soft) 45%,transparent)}
+.callout{
+  border:1px solid var(--border);border-left:4px solid var(--accent);
+  background:var(--card);border-radius:0 10px 10px 0;padding:12px 16px;margin:16px 0;
+}
+.callout-title{font-weight:700;font-size:14px;margin-bottom:4px;display:flex;gap:7px;align-items:center}
+.callout-body>*:first-child{margin-top:0}
+.callout-body>*:last-child{margin-bottom:0}
+.callout-body p{margin:5px 0}
+.callout-lines{white-space:pre-wrap;overflow-wrap:anywhere}
+.callout.definition{border-left-color:var(--purple);background:var(--purple-soft)}
+.callout.definition .callout-title{color:var(--purple)}
+.callout.example{border-left-color:var(--accent);background:var(--accent-soft)}
+.callout.example .callout-title{color:var(--accent)}
+.callout.warning{border-left-color:var(--red);background:var(--red-soft)}
+.callout.warning .callout-title{color:var(--red)}
+.callout.tip{border-left-color:var(--green);background:var(--green-soft)}
+.callout.tip .callout-title{color:var(--green)}
+.callout.summary{border-left-color:var(--green);background:var(--green-soft)}
+.callout.summary .callout-title{color:var(--green)}
+.callout.keypoint{border-left-color:var(--amber);background:var(--amber-soft)}
+.callout.keypoint .callout-title{color:var(--amber)}
+.callout.formula{border-left-color:var(--purple);background:var(--purple-soft)}
+.callout.formula .callout-title{color:var(--purple)}
+.callout.practice{border-left-color:var(--accent);background:var(--accent-soft)}
+.callout.exam{border-left-color:var(--amber);background:var(--amber-soft)}
+.callout.exam .callout-title{color:var(--amber)}
+.callout.source{border-left-color:var(--muted);background:var(--bg)}
+.callout.source .callout-title{color:var(--muted)}
+details.answer{
+  border:1px solid var(--border);border-radius:10px;background:var(--card);
+  margin:12px 0;padding:0 14px;
+}
+details.answer summary{
+  cursor:pointer;font-weight:700;color:var(--accent);padding:10px 0;
+  list-style:none;display:flex;gap:7px;align-items:center;
+}
+details.answer summary::-webkit-details-marker{display:none}
+details.answer summary::after{content:"▸";margin-left:auto;color:var(--muted);transition:transform .15s}
+details.answer[open] summary::after{transform:rotate(90deg)}
+details.answer .answer-body{padding:0 0 12px;border-top:1px dashed var(--border);margin-top:0;padding-top:10px}
+details.answer .answer-body>*:first-child{margin-top:0}
+details.answer .answer-body>*:last-child{margin-bottom:0}
+.lesson-footer{margin-top:40px;padding-top:18px;border-top:1px solid var(--border);color:var(--muted);font-size:13px}
+.lesson-footer .sources{margin:8px 0}
+.lesson-footer .sources ul{margin:4px 0 0;padding-left:20px}
+.prevnext{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:24px}
+.prevnext a{
+  display:block;border:1px solid var(--border);background:var(--card);border-radius:10px;
+  padding:10px 14px;color:var(--text);text-decoration:none;
+}
+.prevnext a:hover{border-color:var(--accent);text-decoration:none}
+.prevnext .dir{display:block;font-size:11.5px;color:var(--muted);margin-bottom:2px}
+.prevnext .next{text-align:right}
+.prevnext .empty{visibility:hidden}
+.footer-note{margin-top:26px;color:var(--muted);font-size:12px;text-align:center}
+@media (max-width:900px){
+  .shell{grid-template-columns:1fr;gap:18px;padding-top:18px}
+  .toc{position:static;max-height:none;border:1px solid var(--border);background:var(--card);border-radius:10px;padding:12px 14px}
+  .toc ol{border-left:0;columns:2;column-gap:18px}
+  .toc a{padding-left:0;border-left:0}
+  .toc .toc-h3 a{padding-left:10px}
+  h1{font-size:26px}
+  .topbar-inner{padding:8px 14px}
+  .brand span:not(.logo){display:none}
+}
+@media print{
+  :root{--bg:#fff;--card:#fff;--text:#000;--muted:#444;--border:#ddd}
+  .topbar,.toc,.btn,.prevnext,.footer-note{display:none!important}
+  .shell{display:block;max-width:none;padding:0}
+  body{font-size:12pt;line-height:1.6}
+  .content h2{page-break-after:avoid}
+  .callout,details.answer,table,pre.code,.diagram{page-break-inside:avoid}
+  details.answer .answer-body{display:block!important}
+  details.answer summary::after{display:none}
+  a{color:#000;text-decoration:none}
+}
+
+.quiz-card{
+  margin:24px 0;padding:18px 20px;border:1px solid var(--border);border-radius:var(--radius);
+  background:var(--card);box-shadow:var(--shadow);
+}
+.quiz-card-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.quiz-card-head strong{font-size:16px}
+.quiz-card-head span{color:var(--muted);font-size:12.5px}
+.quiz-question{padding:12px 0;border-top:1px dashed var(--border)}
+.quiz-question:first-of-type{border-top:0;padding-top:0}
+.quiz-q-title{font-size:12.5px;color:var(--muted);letter-spacing:.04em;margin-bottom:4px}
+.quiz-prompt{font-weight:600;margin-bottom:8px}
+.quiz-options{display:flex;flex-direction:column;gap:6px}
+.quiz-option{display:flex;gap:8px;align-items:flex-start;padding:7px 10px;border:1px solid var(--border);border-radius:8px;cursor:pointer}
+.quiz-option:hover{border-color:var(--accent);background:var(--accent-soft)}
+.quiz-option input{margin-top:4px}
+.quiz-option .opt-letter{font-weight:700;color:var(--accent);min-width:18px}
+.quiz-text{width:100%;min-height:76px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font:inherit;resize:vertical}
+.quiz-text:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}
+.quiz-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.quiz-status{margin:8px 0 0;font-size:13px;color:var(--muted);min-height:18px}
+.quiz-status.ok{color:var(--green)}
+.quiz-status.err{color:var(--red)}
+.quiz-submission{width:100%;margin-top:8px;min-height:90px;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font:12px/1.5 monospace;resize:vertical}
+.quiz-answer{margin-top:8px;border:1px solid var(--border);border-radius:8px;padding:0 12px;background:var(--bg)}
+.quiz-answer summary{cursor:pointer;color:var(--accent);font-weight:600;padding:8px 0;font-size:13px}
+.quiz-answer .quiz-explanation{padding:0 0 10px;font-size:14px}
+.quiz-explanation p{margin:4px 0}
+.quiz-error{border:1px solid var(--red);background:var(--red-soft);color:var(--red);padding:10px 12px;border-radius:8px;margin:12px 0;font-size:13.5px}
+.deck{margin-top:8px}
+.deck-top{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.deck-progress{flex:1;height:7px;background:var(--bg);border:1px solid var(--border);border-radius:999px;overflow:hidden}
+.deck-progress > i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),#22c55e);transition:width .2s ease}
+.deck-counter{font-size:12.5px;color:var(--muted);white-space:nowrap}
+.deck-step{display:none;animation:deck-in .18s ease}
+.deck-step.active{display:block}
+@keyframes deck-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.step-kicker{font-size:12px;letter-spacing:.08em;color:var(--muted);text-transform:uppercase;margin-bottom:6px}
+.deck-controls{display:flex;justify-content:space-between;gap:10px;margin-top:26px;padding-top:16px;border-top:1px solid var(--border)}
+.deck-controls button{min-width:110px}
+.deck-controls button:disabled{opacity:.4;cursor:not-allowed}
+.deck-toc a{cursor:pointer}
+.deck-toc a.active{color:var(--accent);border-left-color:var(--accent);font-weight:600}
+@media (max-width:900px){
+  .deck-top{position:static}
+  .deck-controls button{min-width:0;flex:1}
+}
+@media print{
+  .deck-step{display:block!important;animation:none}
+  .deck-top,.deck-controls,.deck-toc{display:none!important}
+  .step-kicker{display:none}
+}
+
+/* 主题切换 */
+html[data-theme="light"]{
+  --bg:#f5f6f8;--card:#ffffff;--text:#1f2328;--muted:#667085;
+  --border:#e4e7ec;--accent:#2563eb;--accent-soft:#eff6ff;
+  --green:#15803d;--green-soft:#ecfdf3;--amber:#b45309;--amber-soft:#fffbeb;
+  --red:#b91c1c;--red-soft:#fef2f2;--purple:#6d28d9;--purple-soft:#f5f3ff;
+  --code-bg:#f1f5f9;--shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.1);
+}
+html[data-theme="dark"]{
+  --bg:#0f1115;--card:#161a20;--text:#e6e8eb;--muted:#98a2b3;
+  --border:#2a3038;--accent:#60a5fa;--accent-soft:#17233a;
+  --green:#4ade80;--green-soft:#12251a;--amber:#fbbf24;--amber-soft:#2a2110;
+  --red:#f87171;--red-soft:#2a1515;--purple:#c4b5fd;--purple-soft:#211a35;
+  --code-bg:#1c222b;--shadow:0 1px 3px rgba(0,0,0,.4);
+}
+/* 提示 / 先想一想 */
+details.hint{
+  border:1px solid var(--border);border-left:4px solid var(--amber);border-radius:0 10px 10px 0;
+  background:var(--amber-soft);margin:14px 0;padding:0 14px;
+}
+details.hint.think{border-left-color:var(--purple);background:var(--purple-soft)}
+details.hint summary{
+  cursor:pointer;font-weight:700;color:var(--amber);padding:9px 0;list-style:none;
+  display:flex;gap:7px;align-items:center;
+}
+details.hint.think summary{color:var(--purple)}
+details.hint summary::-webkit-details-marker{display:none}
+details.hint summary::after{content:"▸";margin-left:auto;color:var(--muted);transition:transform .15s}
+details.hint[open] summary::after{transform:rotate(90deg)}
+details.hint .answer-body{padding:0 0 10px;border-top:1px dashed var(--border);padding-top:8px}
+/* 翻转卡 */
+.flip-card{display:block;width:100%;min-height:180px;perspective:1200px;margin:18px 0;cursor:pointer}
+.flip-inner{position:relative;width:100%;min-height:180px;transition:transform .55s cubic-bezier(.2,.7,.2,1);transform-style:preserve-3d}
+.flip-card.flipped .flip-inner{transform:rotateY(180deg)}
+.flip-face{
+  position:absolute;inset:0;backface-visibility:hidden;border:1px solid var(--border);
+  border-radius:14px;background:var(--card);box-shadow:var(--shadow);padding:18px 20px;
+  overflow:auto;
+}
+.flip-front{border-left:4px solid var(--accent)}
+.flip-back{transform:rotateY(180deg);border-left:4px solid var(--green);background:var(--green-soft)}
+.flip-label{font-weight:800;font-size:17px;margin-bottom:8px}
+.flip-tip{display:block;color:var(--muted);font-size:12px;margin-top:10px}
+/* 图形通用 */
+.diagram figcaption{font-size:13px;color:var(--muted);text-align:left;margin-bottom:10px;font-weight:600}
+.flow-track{display:flex;align-items:center;justify-content:center;gap:4px;flex-wrap:wrap}
+.flow-node{
+  display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:8px 13px;
+  border:1px solid var(--border);border-radius:10px;background:var(--card);color:var(--text);
+  font-size:14px;line-height:1.35;text-align:center;animation:diagram-pop .35s both;
+  animation-delay:calc(var(--i) * .09s);box-shadow:var(--shadow);
+}
+.flow-arrow{color:var(--accent);font-size:20px;line-height:1;padding:0 2px;animation:arrow-pulse 1.6s infinite}
+.layers{display:flex;flex-direction:column;align-items:center;gap:8px}
+.layer{
+  width:var(--w);min-width:55%;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:10px 14px;border:1px solid var(--border);border-radius:10px;background:var(--card);
+  box-shadow:var(--shadow);animation:diagram-pop .4s both;animation-delay:calc(var(--i) * .1s);
+}
+.layer-name{font-weight:700}
+.layer-note{color:var(--muted);font-size:12.5px;text-align:right}
+.timeline{list-style:none;margin:6px 0;padding:0 0 0 22px;position:relative}
+.timeline::before{content:"";position:absolute;left:7px;top:4px;bottom:4px;width:2px;background:var(--border)}
+.timeline li{position:relative;margin:0 0 14px;padding-left:6px;animation:diagram-pop .4s both;animation-delay:calc(var(--i) * .1s)}
+.timeline-dot{position:absolute;left:-20px;top:7px;width:11px;height:11px;border-radius:50%;background:var(--accent);border:2px solid var(--card);box-shadow:0 0 0 2px var(--accent-soft)}
+.timeline-card{border:1px solid var(--border);border-radius:10px;background:var(--card);padding:9px 12px}
+.timeline-date{color:var(--accent);font-weight:700;font-size:12.5px;margin-bottom:2px}
+.timeline-text{font-size:14px}
+.cycle-edge{fill:none;stroke:var(--accent);stroke-width:2;stroke-dasharray:7 6;animation:cycle-flow 1.2s linear infinite}
+.cycle-node circle{fill:var(--card);stroke:var(--accent);stroke-width:2}
+.cycle-node text{fill:var(--text);font-size:12.5px;font-weight:600}
+.cycle-node{animation:diagram-pop .4s both;animation-delay:calc(var(--i) * .08s)}
+.compare-body .table-wrap{margin:0}
+.bars{display:flex;flex-direction:column;gap:9px}
+.bar-row{display:grid;grid-template-columns:minmax(76px,1fr) 3fr auto;gap:10px;align-items:center;animation:diagram-pop .35s both;animation-delay:calc(var(--i) * .08s)}
+.bar-label{font-size:13.5px;color:var(--text);text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar-track{height:14px;border-radius:999px;background:var(--bg);border:1px solid var(--border);overflow:hidden}
+.bar-fill{display:block;height:100%;width:var(--w);border-radius:999px;background:linear-gradient(90deg,var(--accent),#22c55e);animation:bar-grow .7s both}
+.bar-value{font-size:12.5px;color:var(--muted);min-width:42px;text-align:right}
+.diagram svg .pulse{animation:svg-pulse 2s ease-in-out infinite}
+.diagram svg .flow{stroke-dasharray:8 6;animation:cycle-flow 1.2s linear infinite}
+.diagram svg .float{animation:svg-float 3s ease-in-out infinite}
+/* 代码复制 */
+.content pre.code{position:relative}
+.code-copy{
+  position:absolute;top:8px;right:8px;z-index:2;border:1px solid #334155;background:#1e293b;
+  color:#cbd5e1;border-radius:6px;padding:3px 8px;font-size:11.5px;cursor:pointer;
+}
+.code-copy:hover{background:#334155;color:#fff}
+/* 已读步骤 */
+.deck-toc a.visited::after{content:"✓";float:right;color:var(--green);font-size:12px;margin-left:6px}
+.deck-read{font-size:12.5px;color:var(--muted);white-space:nowrap}
+/* 答题卡计数 */
+.quiz-count{font-size:12px;color:var(--muted);margin-left:auto;white-space:nowrap}
+/* 动画 */
+@keyframes diagram-pop{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes arrow-pulse{0%,100%{opacity:.55;transform:translateX(0)}50%{opacity:1;transform:translateX(2px)}}
+@keyframes cycle-flow{to{stroke-dashoffset:-26}}
+@keyframes bar-grow{from{width:0}to{width:var(--w)}}
+@keyframes svg-pulse{0%,100%{opacity:1}50%{opacity:.45}}
+@keyframes svg-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
+}
+@media print{
+  html[data-theme="light"],html[data-theme="dark"]{
+    --bg:#fff;--card:#fff;--text:#000;--muted:#444;--border:#ddd;--code-bg:#f5f5f5;
+  }
+  .flip-card{min-height:0}
+  .flip-inner{transform:none!important}
+  .flip-face{position:static;transform:none!important;box-shadow:none;margin-bottom:8px;backface-visibility:visible}
+  .flip-back{display:block!important}
+}
+
+/* Reading surface and navigation */
+:root,html[data-theme="light"] {
+  --bg:#fcfbf7; --card:#fff; --text:#1e322f; --muted:#596a66; --border:#dce3dd;
+  --accent:#116659; --accent-soft:#e5f3eb; --warm:#af521d; --warm-bg:#fff2dd;
+  --code-bg:#edf1ed; --action:#116659; --rule:#dce4dd;
+}
+@media(prefers-color-scheme:dark){
+  html:not([data-theme]) {
+    --bg:#151d1d; --card:#1b2726; --text:#e7f0ed; --muted:#abbcb5; --border:#394a47;
+    --accent:#86dec1; --accent-soft:#1a3933; --warm:#fbc382; --warm-bg:#3d2a1e;
+    --code-bg:#243331; --rule:#42504f;
+  }
+}
+html[data-theme="dark"] {
+  --bg:#151d1d; --card:#1b2726; --text:#e7f0ed; --muted:#abbcb5; --border:#394a47;
+  --accent:#86dec1; --accent-soft:#1a3933; --warm:#fbc382; --warm-bg:#3d2a1e;
+  --code-bg:#243331; --rule:#42504f;
+}
+html{scroll-padding-top:88px;scroll-behavior:auto}
+body{line-height:1.8}
+button,textarea,select,summary{font-family:inherit}
+button,.btn,summary,select{touch-action:manipulation}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.topbar{background:var(--bg);backdrop-filter:none}
+.topbar-inner{padding:14px 30px;max-width:1160px}
+.topbar-actions{overflow:visible;max-width:none}
+.brand{font-size:16px;gap:11px;min-width:0}
+.brand a,.brand span:not(.logo){display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.logo{background:var(--action);border-radius:9px;width:33px;height:33px;flex:none}
+.btn{padding:10px 16px;font-size:14px;font-weight:550;border-radius:10px;min-height:42px}
+.btn:disabled{opacity:.48;cursor:default}
+.btn-primary,.btn-primary:hover,.walk-more{background:var(--action);border-color:var(--action);color:white}
+.btn-primary:hover,.walk-more:hover{background:#0a5146;color:white}
+#ask{color:var(--accent);background:var(--accent-soft);border-color:transparent}
+.tools{position:relative}
+.tools summary{list-style:none;display:flex;align-items:center;gap:8px}
+.tools summary::after{content:"";transform:rotate(45deg);width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;margin-top:-3px}
+.tools summary::-webkit-details-marker{display:none}
+.tools>div{position:absolute;right:0;top:110%;padding:6px;background:var(--card);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow);min-width:150px}
+.tools button{width:100%;text-align:left;border:0}
+.shell{max-width:1160px;padding:40px 30px 72px;grid-template-columns:244px minmax(0,754px);gap:clamp(40px,6vw,88px)}
+.toc{top:103px;padding:3px 6px 0 0;max-height:calc(100vh - 130px)}
+.toc-title{font-size:13px;letter-spacing:.12em;margin:0 0 18px 10px;color:var(--muted)}
+.toc ol{border:0}
+.toc li+li{margin-top:5px}
+.toc a{padding:11px 10px;margin:0;border:0;font-size:14px;border-radius:9px;overflow-wrap:anywhere}
+.toc a.active{background:var(--accent-soft)}
+.toc a:hover{color:var(--accent);text-decoration:underline}
+.deck-toc a{display:flex;gap:10px;align-items:baseline;line-height:1.6}
+.deck-toc a:before{content:attr(data-step);flex:0 0 24px;border-radius:50%;text-align:center;line-height:24px;background:var(--card);border:1px solid var(--border);font:600 12px/24px ui-monospace,monospace}
+.deck-toc a.visited::after{content:none}
+.deck-toc a.visited:before{border-color:var(--accent);color:var(--accent)}
+.deck-toc a.active:before{color:#fff;background:var(--action);border-color:var(--action)}
+.lesson-header{display:flex;flex-wrap:wrap;align-items:baseline;gap:5px 14px;justify-content:space-between;margin:0 0 16px}
+.lesson-id{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
+.lesson-id>span{font-size:13px;color:var(--accent);font-weight:700}
+.lesson-id h1{font-size:17px;font-weight:650;margin:0;overflow-wrap:anywhere}
+.lesson-info{font-size:13px;color:var(--muted)}
+.lesson-info[open]{width:100%}
+.lesson-info summary{cursor:pointer}
+.lesson-info .meta{margin:14px 0}
+.objectives{box-shadow:none;margin-top:10px;color:var(--text)}
+.content{font-size:17px;line-height:1.92;overflow-wrap:anywhere}
+.content h2{font-size:clamp(24px,2.4vw,32px);padding:0;letter-spacing:.005em;margin:24px 0 14px;border:0;font-family:"Songti SC","Noto Serif CJK SC",serif;text-wrap:pretty}
+.content p{margin:12px 0}
+.content h3{font-size:19px;line-height:1.5}
+.content strong{color:var(--accent)}
+.deck-step:focus{outline:none}
+.deck-top{margin:0 0 14px;gap:14px}
+.deck-progress{background:var(--border);height:4px;border:0}
+.deck-progress>i{background:var(--accent)}
+.deck-read,.step-kicker,#step-menu{display:none}
+.deck-counter{font-family:ui-monospace,monospace;color:var(--muted);font-size:13px}
+.deck-controls{margin-top:28px;padding-top:18px;align-items:center}
+.deck-controls button{padding:12px 22px;font-size:15px}
+.deck-prev:disabled{visibility:hidden}
+.layout-deck:not(.last-step) .lesson-footer,.prevnext:not(:has(a)){display:none}
+.lesson-footer{border-top:0;margin-top:12px;padding-top:0}
+.content .diagram{border:0;padding:0;background:transparent;margin:18px 0;box-shadow:none}
+.diagram svg{max-width:100%;height:auto;display:block;margin:auto}
+.content .callout{box-shadow:none}
+details.hint{border:1px solid var(--border);border-radius:10px;background:var(--card);padding:0 16px;font-size:15px}
+details.hint summary{color:var(--accent);font-weight:600;padding:12px 0}
+details.hint[open] .answer-body{padding:12px 0}
+.predict,.walk{padding:22px 25px 24px;margin:22px 0;border:1px solid var(--rule);border-radius:17px;background:var(--card)}
+.lab-label{display:flex;gap:9px;align-items:center;font-size:13px;font-weight:700;letter-spacing:.06em;color:var(--accent)}
+.lab-label:before{content:"";width:10px;height:10px;display:inline-block;background:var(--warm);border-radius:3px;transform:rotate(45deg)}
+.predict .challenge{font-weight:650;font-size:18px;margin:6px 0 15px;line-height:1.65}
+.picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:10px}
+.pick{display:flex;align-items:center;text-align:left;gap:12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;cursor:pointer;padding:13px 14px;line-height:1.6;font-size:16px;color:var(--text)}
+.pick b{font:600 13px ui-monospace,monospace;color:var(--muted)}
+.pick:hover{border-color:var(--accent)}
+.pick[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.pick[data-right="0"][aria-pressed="true"]{color:var(--warm);background:var(--warm-bg);border-color:var(--warm)}
+.pick-result:not(:empty){margin-top:15px;padding-top:13px;border-top:1px dashed var(--border);line-height:1.75;font-size:16px;color:var(--accent)}
+.pick-result.retry{color:var(--warm)}
+.calc{font:650 clamp(20px,2vw,26px)/1.5 ui-monospace,monospace;letter-spacing:.025em;margin:16px 0 22px;text-align:center;white-space:pre-wrap}
+.tiles{display:flex;flex-wrap:wrap;gap:9px;max-width:540px;margin:12px auto 22px}
+.tile{flex:1 1 48px;text-align:center;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:9px 4px 12px}
+.tile small,.tile strong{display:block}
+.tile small{font-size:13px;color:var(--muted)}
+.tile strong{font:600 28px/1.45 ui-monospace,monospace}
+.tile.focus{border-color:var(--warm);background:var(--warm-bg)}
+.tile.focus *{color:var(--warm)}
+.walk-panel p{min-height:3.8em;font-size:16px}
+.walk-nav{display:flex;justify-content:space-between;gap:8px;align-items:center;padding-top:10px}
+.walk-position{font-size:14px;color:var(--muted)}
+.quiz-card{background:transparent;box-shadow:none;padding:0;border:0}
+.quiz-card-head{font-size:14px;gap:6px 14px}
+.quiz-card-head strong{display:none}
+.quiz-card-head span{font-size:14px}
+.quiz-question{padding:20px 0}
+.quiz-q-title{color:var(--accent);font-weight:600;font-size:14px}
+.quiz-options{gap:9px}
+.quiz-option{background:var(--card);padding:11px 15px;border-radius:10px;align-items:baseline;line-height:1.6}
+.quiz-option input{accent-color:var(--accent)}
+.quiz-option:has(:checked){background:var(--accent-soft);border-color:var(--accent)}
+.quiz-text{background:var(--card);min-height:108px}
+.quiz-question details{background:transparent;border:0;margin:8px 0 0;padding:0}
+.quiz-question summary{font-size:14px;padding:6px 0;display:inline-flex;gap:7px;color:var(--accent)}
+.quiz-question details[open] .answer-body,.quiz-question details[open] .quiz-explanation{padding:10px 16px;background:var(--accent-soft);border:0;border-radius:10px;color:var(--text);font-size:16px}
+#ask-box{width:min(500px,94vw);padding:24px;border:1px solid var(--rule);color:var(--text);background:var(--card);border-radius:16px}
+#ask-box::backdrop{background:#09282359}
+#ask-box h2{margin:0;font-size:21px}
+#ask-box form{float:right}
+#ask-box p,#ask-box [role=status]{font-size:14px;color:var(--muted)}
+#ask-box textarea{width:100%;padding:12px;border:1px solid var(--border);color:var(--text);background:var(--bg);font:inherit;resize:vertical;border-radius:9px}
+#ask-copy{margin:10px 6px 0 0}
+@media(max-width:900px){
+  .shell{grid-template-columns:minmax(0,1fr);padding:19px 20px 48px;gap:20px;max-width:760px}
+  .topbar-inner{padding:10px 20px;max-width:760px}
+  .deck-toc{display:none}
+  .toc{max-height:none;padding:12px}
+  #step-menu{display:block;min-width:0;max-width:100%;width:100%;border:1px solid var(--border);background:var(--card);border-radius:9px;font-size:16px;color:var(--text);padding:10px;min-height:44px}
+}
+@media(max-width:640px){
+  .shell{padding:16px 16px 36px;gap:16px}
+  .topbar-inner{padding:8px 13px}
+  .brand{font-size:14px;gap:8px;flex:1}
+  .brand a{max-width:100%}
+  .logo{width:29px;height:29px}
+  .topbar-actions .btn{font-size:13px;padding:8px 10px;min-height:40px}
+  .lesson-header{margin-bottom:8px}
+  .lesson-id h1{font-size:15px}
+  .deck-top{margin-bottom:12px}
+  .content{font-size:16px;line-height:1.84}
+  .content h2{font-size:23px;margin:16px 0 10px}
+  .predict,.walk{padding:16px;margin:17px 0;border-radius:13px}
+  .picks{grid-template-columns:1fr;gap:8px}
+  .pick{font-size:15px;padding:11px}
+  .predict .challenge{font-size:16px}
+  .deck-controls{margin-top:17px;padding-top:16px}
+  .walk-nav button{padding:9px;font-size:13px}
+  .tiles{gap:6px}
+  .tile{flex-basis:40px}
+  .tile strong{font-size:22px}
+  .tile small{font-size:12px}
+  .walk-panel p,.pick-result:not(:empty){font-size:15px}
+  .deck-controls button{font-size:14px;padding:11px}
+}
+@media (prefers-reduced-motion:reduce){.deck-progress>i,.deck-step{animation:none;transition:none}}
+@media print{
+  .walk-nav,#step-menu,.intro-skip,.deck-step:has(.intro-skip),.tools,.quiz-actions,#ask-box{display:none!important}
+  .walk-panel[hidden]{display:block!important}
+  .walk-panel,.predict,.quiz-question{break-inside:avoid}
+  .walk{border:0;padding:0}
+  .pick:after{display:block;content:attr(data-note);font-size:11pt}
+  .pick[data-right="1"] b:after{content:" ✓"}
+  .picks{grid-template-columns:1fr}
+  .pick-result{display:none}
+  .shell{display:block;padding:0}
+  html body{--text:#000;--bg:#fff;--card:#fff;--muted:#444;--accent:#114b43;--warm:#733300}
+}
+
+</style>
+<noscript><style>
+.deck-step{display:block!important}.deck-top,.deck-controls,.deck-toc,.walk-nav,.quiz-actions,.topbar-actions,#step-menu,.deck-step:has(.intro-skip){display:none!important}
+.picks{display:block}.pick{display:block;width:100%}.pick::after{content:attr(data-note);display:block}.pick[data-right="1"] b::after{content:" ✓"}
+</style></noscript>
+</head>
+<body class="layout-deck">
+<a class="skip" href="#main">跳到正文</a>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand"><span class="logo" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 6Q8 3 2 5V19Q8 17 12 20Q16 17 22 19V5Q16 3 12 6V20"/></svg></span><span>计算机组成原理</span></div>
+    <div class="topbar-actions">
+
+      <button class="btn" id="ask" type="button">问老师</button>
+      <details class="tools"><summary class="btn">设置</summary><div>
+        <button class="btn" id="theme-btn" type="button">主题：自动</button>
+        <button class="btn" id="print-btn" type="button">打印 / PDF</button>
+      </div></details>
+    </div>
+  </div>
+</header>
+<div class="shell">
+  <nav class="toc deck-toc" aria-label="课件步骤"><p class="toc-title">本节路线</p><ol><li><a href="#step-1" data-step="0">开始</a></li><li><a href="#step-2" data-step="1">13 颗棋子，谁决定最后一位？</a></li><li><a href="#step-3" data-step="2">为什么只有个位能留下余数？</a></li><li><a href="#step-4" data-step="3">跟着商走，把 13 拼回来</a></li><li><a href="#step-5" data-step="4">顺着读，有时也能答对</a></li><li><a href="#step-6" data-step="5">换一种分组，规则还成立吗？</a></li><li><a href="#step-7" data-step="6">不看例题，你会怎么判断？</a></li></ol></nav><select id="step-menu" aria-label="切换步骤"></select>
+  <main class="lesson" id="main">
+    <header class="lesson-header">
+      <div class="lesson-id"><span>第 4 单元</span><h1>为什么余数要倒着读？</h1></div>
+      <details class="lesson-info"><summary>学习目标与资料</summary>
+        <section class="objectives"><h2>学完本单元，你应该能</h2><ul><li>说清第一轮余数为什么是个位，第二轮为什么对应 2。</li><li>独立转换一个新整数，能用位权定位错因。</li><li>能用分组原理预测三进制计数器的进位。</li></ul></section><div class="meta"><span class="chip">第 4 单元</span><span class="chip status-doing">进行中</span><span class="chip tag">二进制</span><span class="chip tag">位权</span></div><div class="sources"><strong>参考来源</strong><ul><li>改编自项目 examples/lesson-demo.md 的“十进制 200 转二进制”。棋子模型、推导与练习为本课补充。</li></ul></div>
+      </details>
+    </header>
+    <article class="content">
+      <div class="deck" data-total="6"><div class="deck-top"><div class="deck-progress"><i></i></div><span class="deck-counter">开始</span><span class="deck-read">已读 0/6</span></div><div class="deck-steps"><section class="deck-step active" id="step-1" data-step="0" aria-hidden="false"><div class="step-kicker">开始</div><p>本单元共 6 个步骤。建议按顺序阅读；有疑问随时在聊天里问，做完练习再提交答案。</p><span class="intro-skip" hidden></span></section><section class="deck-step" id="step-2" data-step="1" aria-hidden="true"><div class="step-kicker">步骤 1 / 6</div><h2 id="sec-1">13 颗棋子，谁决定最后一位？</h2>
+<p>把棋子两颗一组装袋。你拿到了 <strong>6 袋和 1 颗散子</strong>。现在只看这颗落单的棋子，先别急着把 13 全部换成二进制。</p>
+<figure class="diagram"><svg role="img" aria-label="六袋棋子，每袋两颗，右侧还剩一颗散子，共十三颗。" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 150" width="660">
+<rect x="0" y="0" width="532" height="150" rx="19" fill="var(--accent-soft)"/>
+<g transform="translate(19 27)"><rect width="74" height="53" rx="26.5" fill="var(--card)" stroke="var(--accent)" stroke-width="1.4" opacity=".97"/><circle cx="21" cy="26.5" r="12" fill="var(--accent)"/><circle cx="53" cy="26.5" r="12" fill="var(--accent)"/></g>
+<g transform="translate(103 27)"><rect width="74" height="53" rx="26.5" fill="var(--card)" stroke="var(--accent)" stroke-width="1.4" opacity=".97"/><circle cx="21" cy="26.5" r="12" fill="var(--accent)"/><circle cx="53" cy="26.5" r="12" fill="var(--accent)"/></g>
+<g transform="translate(187 27)"><rect width="74" height="53" rx="26.5" fill="var(--card)" stroke="var(--accent)" stroke-width="1.4" opacity=".97"/><circle cx="21" cy="26.5" r="12" fill="var(--accent)"/><circle cx="53" cy="26.5" r="12" fill="var(--accent)"/></g>
+<g transform="translate(271 27)"><rect width="74" height="53" rx="26.5" fill="var(--card)" stroke="var(--accent)" stroke-width="1.4" opacity=".97"/><circle cx="21" cy="26.5" r="12" fill="var(--accent)"/><circle cx="53" cy="26.5" r="12" fill="var(--accent)"/></g>
+<g transform="translate(355 27)"><rect width="74" height="53" rx="26.5" fill="var(--card)" stroke="var(--accent)" stroke-width="1.4" opacity=".97"/><circle cx="21" cy="26.5" r="12" fill="var(--accent)"/><circle cx="53" cy="26.5" r="12" fill="var(--accent)"/></g>
+<g transform="translate(439 27)"><rect width="74" height="53" rx="26.5" fill="var(--card)" stroke="var(--accent)" stroke-width="1.4" opacity=".97"/><circle cx="21" cy="26.5" r="12" fill="var(--accent)"/><circle cx="53" cy="26.5" r="12" fill="var(--accent)"/></g>
+<path d="M27 92v7h479v-7" fill="none" stroke="var(--accent)" stroke-width="1.4"/>
+<rect x="544" y="0" width="116" height="150" rx="19" fill="var(--warm-bg)"/>
+<circle r="25" cx="602" cy="54" fill="none" stroke="var(--warm)" stroke-dasharray="4 4" stroke-width="1.5"/>
+<circle r="13" cx="602" cy="54" fill="var(--warm)"/>
+<g text-anchor="middle" font-size="22" font-weight="600"><text x="266" y="131" fill="var(--accent)">6 袋 × 2 颗</text><text x="602" y="131" fill="var(--warm)">余 1 颗</text></g>
+</svg></figure>
+<div class="predict"><div class="lab-label">先猜一猜</div><p class="challenge">13 ÷ 2 余 1。这一轮的 1，应该填在哪儿？</p><div class="picks"><button type="button" class="pick" aria-pressed="false" data-right="0" data-note="左边那一位有多大，得看总共有几位。试把 13 换成 12，第一轮余 0，但 12 的二进制最高位会是 0 吗？"><b>A</b><span>最左边，先算先写</span></button><button type="button" class="pick" aria-pressed="false" data-right="1" data-note="它连一袋都凑不够，只能放在价值为 1 的个位。下一步看为什么整袋棋子绝不会干扰这一位。"><b>B</b><span>最右边，代表一颗</span></button><button type="button" class="pick" aria-pressed="false" data-right="0" data-note="一袋有两颗。余下的是单独一颗，把它算成一袋就多算了一颗。再选一次。"><b>C</b><span>倒数第二位，代表一袋</span></button></div><div class="pick-result" role="status" aria-live="polite"></div></div>
+<details class="hint"><summary><span class="answer-icon">?</span>换个熟悉的例子</summary><div class="answer-body"><div class="callout-lines">把 345 支笔每 10 支扎一捆，得到 34 捆和 5 支。这个 5 在 345 的哪一端？把每捆的数量从 10 换成 2，散件的角色不变。</div></div></details>
+</section><section class="deck-step" id="step-3" data-step="2" aria-hidden="true"><div class="step-kicker">步骤 2 / 6</div><h2 id="sec-2">为什么只有个位能留下余数？</h2>
+<p>二进制每两颗凑成一袋，每两袋凑成一盒，每两盒凑成一箱。每个位置只能放 <strong>0 或 1</strong> 件，凑到两件就要往左合并。</p>
+<div class="table-wrap"><table><thead><tr><th>位置</th><th style="text-align:right">箱</th><th style="text-align:right">盒</th><th style="text-align:right">袋</th><th style="text-align:right">散子</th></tr></thead><tbody><tr><td>一件有几颗</td><td style="text-align:right">8</td><td style="text-align:right">4</td><td style="text-align:right">2</td><td style="text-align:right">1</td></tr><tr><td>一件能拆成几整袋</td><td style="text-align:right">4</td><td style="text-align:right">2</td><td style="text-align:right">1</td><td style="text-align:right">0，余 1 颗</td></tr></tbody></table></div>
+<p>盯住最后一行。箱子、盒子、整袋都能拆成偶数颗，<strong>无论各有多少，把它们全部拆开后，棋子总数除以 2 都余 0</strong>。只有散子可能余下。更大的箱子也是每次翻倍，道理相同。</p>
+<p>所以任意非负整数都能写成 <code>N = 2 × q + r</code>。其中 <code>q</code> 数整袋，<code>r</code> 数散子，只能是 0 或 1。这个 <code>r</code> 就是最右边那一位。</p>
+<h3 id="sec-3">商为什么还能继续除？</h3>
+<p>13 的商是 6。现在把一袋当作新的“一件”，对 6 袋再做一次两两配对。第二轮余下的若是 1，单位就是 <strong>一袋</strong>，放回原题值 2 颗。</p>
+<div class="predict"><div class="lab-label">先猜一猜</div><p class="challenge">把总数换成 14。第一轮得到 7 袋，第二轮 7 ÷ 2 余 1。这个 1 在原数里值多少颗？</p><div class="picks"><button type="button" class="pick" aria-pressed="false" data-right="0" data-note="你还在按散子数。第二次被除的是 7 袋，余数跟被除数用同一种单位。"><b>A</b><span>1 颗</span></button><button type="button" class="pick" aria-pressed="false" data-right="1" data-note="7 袋合成 3 盒，还余 1 袋。验算一下，3 × 4 + 1 × 2 = 14。"><b>B</b><span>2 颗</span></button><button type="button" class="pick" aria-pressed="false" data-right="0" data-note="4 颗是一整盒。第二轮取到的是装不进盒子的那一袋。"><b>C</b><span>4 颗</span></button></div><div class="pick-result" role="status" aria-live="polite"></div></div>
+</section><section class="deck-step" id="step-4" data-step="3" aria-hidden="true"><div class="step-kicker">步骤 3 / 6</div><h2 id="sec-4">跟着商走，把 13 拼回来</h2>
+<p>每次按“继续推演”之前，先猜一猜下一次的商和余数。下方的四格按平时写数的方向排列，<strong>橙色格</strong>是这一次刚确定的位置。</p>
+<div class="walk"><div class="lab-label">每除一次，单位翻一倍</div><div class="walk-live" aria-live="polite" aria-atomic="true"><section class="walk-panel"><div class="calc">13 = 2 × 6 + 1</div><div class="tiles"><div class="tile"><small>8 颗</small><strong>·</strong></div><div class="tile"><small>4 颗</small><strong>·</strong></div><div class="tile"><small>2 颗</small><strong>·</strong></div><div class="tile focus"><small>1 颗</small><strong>1</strong></div></div><p>余下 1 颗，放进最右格。还有 6 袋没有分。下一轮要分的是这 6 袋。</p></section><section class="walk-panel"><div class="calc">6 = 2 × 3 + 0</div><div class="tiles"><div class="tile"><small>8 颗</small><strong>·</strong></div><div class="tile"><small>4 颗</small><strong>·</strong></div><div class="tile focus"><small>2 颗</small><strong>0</strong></div><div class="tile"><small>1 颗</small><strong>1</strong></div></div><p>6 袋刚好装成 3 盒，没有单独的袋。2 颗这一格必须留个 0，否则后面的盒子会被误读成袋子。</p></section><section class="walk-panel"><div class="calc">3 = 2 × 1 + 1</div><div class="tiles"><div class="tile"><small>8 颗</small><strong>·</strong></div><div class="tile focus"><small>4 颗</small><strong>1</strong></div><div class="tile"><small>2 颗</small><strong>0</strong></div><div class="tile"><small>1 颗</small><strong>1</strong></div></div><p>3 盒装成 1 箱，还余 1 盒。每盒值 4 颗，现在确定的部分是 4 + 1 = 5 颗。</p></section><section class="walk-panel"><div class="calc">1 = 2 × 0 + 1</div><div class="tiles"><div class="tile focus"><small>8 颗</small><strong>1</strong></div><div class="tile"><small>4 颗</small><strong>1</strong></div><div class="tile"><small>2 颗</small><strong>0</strong></div><div class="tile"><small>1 颗</small><strong>1</strong></div></div><p>1 箱凑不成更大的组合，商为 0，分完了。按 8、4、2、1 的顺序读出 1101，验算得 8 + 4 + 0 + 1 = 13。</p></section></div><div class="walk-nav"><button type="button" class="btn walk-back">上一步推演</button><span class="walk-position"></span><button type="button" class="btn walk-more">继续推演</button></div></div>
+<p>余数出现的顺序是 <code>1、0、1、1</code>，它们的价值依次是 1、2、4、8。<strong>计算从小单位开始，书写从大单位开始</strong>，所以读数时要反过来。</p>
+<details class="hint"><summary><span class="answer-icon">?</span>想看严格推导？把第二行代回第一行</summary><div class="answer-body"><div class="callout-lines">第一轮 N = 2q₁ + r₀，第二轮 q₁ = 2q₂ + r₁。
+代入得 N = 4q₂ + 2r₁ + r₀。第二个余数前面的 2，来自第一次分组。
+重复 k 次，N = 2ᵏqₖ + 2ᵏ⁻¹rₖ₋₁ + … + 2r₁ + r₀。
+每轮正整数的商都变小，最终商为 0，只剩各位的贡献。若 N 本来就是 0，直接写 0。</div></div></details>
+</section><section class="deck-step" id="step-5" data-step="4" aria-hidden="true"><div class="step-kicker">步骤 4 / 6</div><h2 id="sec-5">顺着读，有时也能答对</h2>
+<p>试试 9。连续除以 2，余数依次是 <code>1、0、0、1</code>。顺着读、倒着读都得 1001。用这个例子验方法，错法也会通过。</p>
+<p>换回 13 就能看出问题。把余数按出现顺序写成 <code>1011</code>，展开得到 <code>8 + 2 + 1 = 11</code>。原来值 4 的那一盒被写到了值 2 的袋子位，凭空少了两颗。</p>
+<h3 id="sec-6">回到原例题，十进制 200</h3>
+<p>不必先做完八次除法。<code>200 = 8 × 25</code>，它可以正好装满 25 箱，散子、袋、盒都没有剩余。所以最右边三位一定是 <code>000</code>。</p>
+<div class="predict"><div class="lab-label">先猜一猜</div><p class="challenge">同学写了两个结果。只看末三位，哪个还有可能是 200？</p><div class="picks"><button type="button" class="pick" aria-pressed="false" data-right="0" data-note="这个数最右边是 1，说明还剩一颗散子，连偶数都不是。检查一下他把最先得到的三个 0 写在了哪一端。"><b>A</b><span>00010011</span></button><button type="button" class="pick" aria-pressed="false" data-right="1" data-note="末三位都是 0，只能说明它是 8 的倍数。再算 128 + 64 + 8 = 200，才确认整个结果。"><b>B</b><span>11001000</span></button></div><div class="pick-result" role="status" aria-live="polite"></div></div>
+<details class="hint"><summary><span class="answer-icon">?</span>为什么恰好是三个 0，多一个行不行？</summary><div class="answer-body"><div class="callout-lines">25 箱两两合并，余 1 箱。所以从右往左第四位必为 1。也可以直接看 200 能被 8 整除，不能被 16 整除。</div></div></details>
+</section><section class="deck-step" id="step-6" data-step="5" aria-hidden="true"><div class="step-kicker">步骤 5 / 6</div><h2 id="sec-7">换一种分组，规则还成立吗？</h2>
+<p>商场改成 <strong>每 3 颗装一袋，每 3 袋装一盒</strong>。散子可以有 0、1、2 颗。先想想，为什么这一回不可能余 3 颗？</p>
+<details class="hint"><summary><span class="answer-icon">?</span>看看装满 3 颗时会发生什么</summary><div class="answer-body"><div class="callout-lines">第 3 颗一到，就凑成新的一整袋，散子重新变成 0。这就是“满三进一”。</div></div></details>
+<p>把 14 颗拿来分。先分出 4 袋余 2 颗，再把 4 袋分成 1 盒余 1 袋。最后一盒无法再合并，留下 1 盒。</p>
+<div class="table-wrap"><table><thead><tr><th style="text-align:right">盒，值 9</th><th style="text-align:right">袋，值 3</th><th style="text-align:right">颗，值 1</th></tr></thead><tbody><tr><td style="text-align:right">1</td><td style="text-align:right">1</td><td style="text-align:right">2</td></tr></tbody></table></div>
+<p>于是 <code>14 = 1 × 9 + 1 × 3 + 2</code>，写成三进制就是 <code>112</code>。变了的是每次合并的数量，没变的是 <strong>最小单位总会最先落单</strong>。</p>
+<h3 id="sec-8">方法的边界</h3>
+<p>上面讲的是非负整数。那小数点后的位呢？二进制小数的第一位值二分之一，后面依次是四分之一、八分之一……把整个小数乘 2，第一位就到了个位，剩下的部分仍小于 1。所以乘积的整数部分恰好告诉你小数点后第一位。</p>
+<p>试试 0.375。先算 <code>0.375 × 2 = 0.75</code>，取出 0。再算 <code>0.75 × 2 = 1.5</code>，取出 1，只留下 0.5。最后 <code>0.5 × 2 = 1</code>，取出 1。先取到的是小数点后第一位，<strong>照顺序写</strong>，得到二进制 0.011。验算一下，四分之一加八分之一正好是 0.375。</p>
+</section><section class="deck-step" id="step-7" data-step="6" aria-hidden="true"><div class="step-kicker">步骤 6 / 6</div><h2 id="sec-9">不看例题，你会怎么判断？</h2>
+<p>先独立做。卡住时可以按题看提示，写完再对照解法。最后一题要预测计数器的变化，请把理由也写下来。</p>
+<section class="quiz-card" data-course="计算机组成原理" data-unit="4" data-title="为什么余数要倒着读？" data-sheet="f17bd29eced14328"><div class="quiz-card-head"><strong>答题卡</strong><span>先独立尝试。可复制答案到对话中请老师批改。</span><span class="quiz-count" data-total="3">已答 0/3</span></div><form class="quiz-form" onsubmit="return false"><div class="quiz-question" data-qid="Q1" data-qtype="choice"><div class="quiz-q-title">第 1 题</div><div class="quiz-prompt">一个正整数连续除以 2，前两次余数分别是 0、1。能确定它的哪两位？</div><div class="quiz-options"><label class="quiz-option"><input type="radio" name="Q1" value="A" data-qid="Q1"><span class="opt-letter">A</span><span>最左两位是 01</span></label><label class="quiz-option"><input type="radio" name="Q1" value="B" data-qid="Q1"><span class="opt-letter">B</span><span>最右两位是 01</span></label><label class="quiz-option"><input type="radio" name="Q1" value="C" data-qid="Q1"><span class="opt-letter">C</span><span>最右两位是 10</span></label></div><details class="hint scaffold"><summary>给我一点提示</summary><div class="answer-body">先画两个空格。第一次余下的那一位要填在哪个格子？</div></details><details class="quiz-answer"><summary>对照解法</summary><div class="quiz-explanation"><p><strong>答案：</strong>C</p><p>先取到 0 颗，再取到 1 袋，按袋、颗写成 10。选 A 把低位放到了最左，选 B 虽找对了位置却写反了顺序。</p></div></details></div><div class="quiz-question" data-qid="Q2" data-qtype="text"><div class="quiz-q-title">第 2 题</div><div class="quiz-prompt">把十进制 22 转成二进制。写出余数出现的顺序，再用位权验算。</div><textarea class="quiz-text" data-qid="Q2" aria-label="作答" placeholder="写下判断和关键理由…"></textarea><details class="hint scaffold"><summary>给我一点提示</summary><div class="answer-body">22 ÷ 2 得 11，余 0。11 袋再分时会余几袋？留住每一个 0。</div></details><details class="quiz-answer"><summary>对照解法</summary><div class="quiz-explanation"><p><strong>答案：</strong>依次余 0、1、1、0、1，写成 10110。</p><p>商依次为 11、5、2、1、0。10110 表示 16 + 4 + 2 = 22。若写成 01101，末位为 1，和 22 是偶数矛盾。</p></div></details></div><div class="quiz-question" data-qid="Q3" data-qtype="text"><div class="quiz-q-title">第 3 题</div><div class="quiz-prompt">一个三进制计数器显示 122。有人说每次增加 3，最右两位都不会变。不要先换成十进制，试着预测下一次显示，并用包装单位解释哪些位一定不变。</div><textarea class="quiz-text" data-qid="Q3" aria-label="作答" placeholder="写下判断和关键理由…"></textarea><details class="hint scaffold"><summary>给我一点提示</summary><div class="answer-body">3 件刚好是一袋。已有 2 袋，再放进一袋，会触发哪一级进位？</div></details><details class="quiz-answer"><summary>对照解法</summary><div class="quiz-explanation"><p><strong>答案：</strong>下一次显示 202。只有最右一位一定不变。</p><p>加一整袋，散件仍是 2。原有的 2 袋加到 3 袋，必须换成 1 盒，所以袋子位归零，盒子位从 1 变成 2。想保证末两位都不变，每次应加整盒，即 9 的倍数。</p></div></details></div></form><div class="quiz-actions"><button class="btn btn-primary quiz-copy" type="button">复制我的答案</button></div><p class="quiz-status" role="status"></p><textarea class="quiz-submission" readonly hidden aria-label="提交文本"></textarea></section></section></div><div class="deck-controls"><button class="btn deck-prev" type="button" disabled>← 上一步</button><button class="btn btn-primary deck-next" type="button">下一步 →</button></div></div>
+    </article>
+    <footer class="lesson-footer">
+      <div class="prevnext"></div>
+      <p class="footer-note">由 teacher.skill v4.3.3 生成 · 2026-12-27<br>本页面为本地学习讲义，不依赖网络。</p>
+    </footer>
+  </main>
+</div>
+
+<dialog id="ask-box" aria-labelledby="ask-title">
+  <form method="dialog"><button class="btn" aria-label="关闭">关闭</button></form>
+  <h2 id="ask-title">问老师</h2>
+  <p>已带上当前步骤。补上你的想法，复制到原对话里提问。</p>
+  <textarea rows="6" aria-label="发给老师的问题"></textarea>
+  <button type="button" class="btn btn-primary" id="ask-copy">复制问题</button>
+  <span role="status"></span>
+</dialog>
+
+<script>
+(function(){
+  var printBtn=document.getElementById('print-btn');
+  if(printBtn){printBtn.addEventListener('click',function(){window.print();});}
+  var links=Array.prototype.slice.call(document.querySelectorAll('.toc a[href^="#"]'));
+  if(!document.querySelector('.deck') && links.length && 'IntersectionObserver' in window){
+    var map={};
+    links.forEach(function(a){map[decodeURIComponent(a.getAttribute('href').slice(1))]=a;});
+    var obs=new IntersectionObserver(function(entries){
+      entries.forEach(function(en){
+        if(en.isIntersecting){
+          links.forEach(function(a){a.classList.remove('active');});
+          var a=map[en.target.id];
+          if(a){a.classList.add('active');}
+        }
+      });
+    },{rootMargin:'-20% 0px -70% 0px'});
+    document.querySelectorAll('.content h2[id],.content h3[id]').forEach(function(h){obs.observe(h);});
+  }
+  var opened=[];
+  window.addEventListener('beforeprint',function(){
+    opened=[];
+    document.querySelectorAll('details.answer,details.quiz-answer').forEach(function(d){
+      opened.push([d,d.open]);d.open=true;
+    });
+  });
+  window.addEventListener('afterprint',function(){
+    opened.forEach(function(pair){pair[0].open=pair[1];});opened=[];
+  });
+})();
+
+(function(){
+  var card=document.querySelector('.quiz-card');
+  if(!card){return;}
+  var status=card.querySelector('.quiz-status');
+  var submissionBox=card.querySelector('.quiz-submission');
+  var submitBtn=card.querySelector('.quiz-submit');
+  var copyBtn=card.querySelector('.quiz-copy');
+  var storageKey='teacher-quiz:'+location.pathname+':'+card.dataset.sheet;
+
+  function questions(){
+    return Array.prototype.slice.call(card.querySelectorAll('.quiz-question'));
+  }
+  function collect(){
+    var answers=[];
+    questions().forEach(function(q){
+      var qid=q.getAttribute('data-qid')||'';
+      var checked=q.querySelector('input[type=radio]:checked');
+      if(checked){
+        answers.push({id:qid,value:checked.value});
+      }else{
+        var ta=q.querySelector('textarea');
+        answers.push({id:qid,value:ta?ta.value:''});
+      }
+    });
+    return answers;
+  }
+  function payload(){
+    return {
+      workspace:card.dataset.workspace||'',
+      course:card.dataset.course||'',
+      unit:card.dataset.unit||'',
+      title:card.dataset.title||'',
+      answers:collect(),
+      submitted_at:new Date().toISOString()
+    };
+  }
+  function submissionText(){
+    var lines=[];
+    if(card.dataset.course){lines.push('课程：'+card.dataset.course);}
+    if(card.dataset.unit){lines.push('单元：'+card.dataset.unit);}
+    if(card.dataset.title){lines.push('标题：'+card.dataset.title);}
+    collect().forEach(function(a){
+      lines.push(a.id+': '+(a.value||'（未作答）'));
+    });
+    return lines.join('\n');
+  }
+  var countEl=card.querySelector('.quiz-count');
+  function updateCount(){
+    if(!countEl){return;}
+    var total=questions().length;
+    var done=collect().filter(function(a){return a.value && a.value.trim();}).length;
+    countEl.textContent='已答 '+done+'/'+total;
+  }
+  function setStatus(msg,cls){
+    if(!status){return;}
+    status.textContent=msg||'';
+    status.className='quiz-status'+(cls?' '+cls:'');
+  }
+  function saveDraft(){
+    try{localStorage.setItem(storageKey,JSON.stringify(collect()));}catch(e){}
+  }
+  function restoreDraft(){
+    var raw=null;
+    try{raw=localStorage.getItem(storageKey);}catch(e){}
+    if(!raw){return;}
+    var draft;
+    try{draft=JSON.parse(raw);}catch(e){return;}
+    if(!Array.isArray(draft)){return;}
+    draft.forEach(function(item){
+      var q=questions().find(function(el){return item && el.dataset.qid===item.id;});
+      if(!q){return;}
+      var radio=Array.from(q.querySelectorAll('input[type=radio]')).find(function(el){return el.value===item.value;});
+      if(radio){radio.checked=true;return;}
+      var ta=q.querySelector('textarea');
+      if(ta){ta.value=item.value||'';}
+    });
+  }
+  function saveAndCount(){
+    saveDraft();
+    updateCount();
+    setStatus('');
+    if(submissionBox){submissionBox.hidden=true;}
+  }
+  card.addEventListener('change',saveAndCount);
+  card.addEventListener('input',saveAndCount);
+  restoreDraft();
+  updateCount();
+
+  function fallbackCopy(text){
+    if(!submissionBox){return;}
+    submissionBox.hidden=false;
+    submissionBox.value=text;
+    submissionBox.focus();
+    submissionBox.select();
+    try{if(!document.execCommand('copy')){throw new Error('manual');}setStatus('已复制提交文本，粘贴到聊天发给 AI。','ok');}
+    catch(e){setStatus('请手动复制下面的提交文本。','err');}
+  }
+  if(copyBtn){
+    copyBtn.addEventListener('click',function(){
+      var text=submissionText();
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(text).then(function(){
+          setStatus('已复制提交文本，粘贴到聊天发给 AI。','ok');
+        }).catch(function(){fallbackCopy(text);});
+      }else{
+        fallbackCopy(text);
+      }
+    });
+  }
+  if(submitBtn){
+    submitBtn.addEventListener('click',function(){
+      if(!collect().some(function(a){return a.value.trim();})){
+        setStatus('至少试答一道题，再交给老师。','err');return;
+      }
+      var url='';
+      var apiPath=card.dataset.apiPath||'';
+      try{
+        if(apiPath && location.protocol!=='file:'){
+          var current=location.pathname;
+          var marker=current.indexOf('/teacher/');
+          if(marker>=0){
+            url=current.slice(0,marker)+'/teacher/api/answers';
+          }else{
+            url=new URL(apiPath,location.href).href;
+          }
+        }else if(location.protocol==='file:'){
+          var base=card.dataset.serverUrl||'';
+          if(base){url=base.replace(/\/$/,'')+'/api/answers';}
+        }else{
+          url=new URL('api/answers',location.href).href;
+        }
+      }catch(e){url='';}
+      if(!url){
+        setStatus('没有检测到本地服务，请点“复制提交文本”发到聊天。','err');
+        fallbackCopy(submissionText());
+        return;
+      }
+      var headers={'Content-Type':'application/json'};
+      if(card.dataset.apiToken){headers['x-teacher-token']=card.dataset.apiToken;}
+      submitBtn.disabled=true;
+      var sent=JSON.stringify(collect());
+      setStatus('正在提交…');
+      fetch(url,{
+        method:'POST',
+        headers:headers,
+        body:JSON.stringify(payload())
+      }).then(function(r){
+        if(!r.ok){throw new Error('HTTP '+r.status);}
+        return r.json();
+      }).then(function(){
+        if(sent!==JSON.stringify(collect())){
+          setStatus('已提交上一版，当前修改还没有提交。');return;
+        }
+        setStatus('已提交，回到对话告诉老师“答好了”。','ok');
+      }).catch(function(){
+        setStatus('提交失败（本地服务未启动？）。已生成提交文本，请复制到聊天。','err');
+        fallbackCopy(submissionText());
+      }).finally(function(){submitBtn.disabled=false;});
+    });
+  }
+})();
+
+(function(){
+  var deck=document.querySelector('.deck');
+  if(!deck){return;}
+  var steps=Array.prototype.slice.call(deck.querySelectorAll('.deck-step'));
+  if(!steps.length){return;}
+  var start=steps[0].querySelector('.intro-skip')?1:0;
+  var links=Array.prototype.slice.call(document.querySelectorAll('.deck-toc a[data-step]'));
+  if(start && links[0]){links[0].parentElement.hidden=true;}
+  if(steps.length===1){
+    deck.querySelector('.deck-top').hidden=true;
+    deck.querySelector('.deck-controls').hidden=true;
+  }
+  var menu=document.getElementById('step-menu');
+  links.forEach(function(a,i){
+    if(i>=start && menu){menu.add(new Option((i?i+'  ·  ':'')+a.textContent,i));}
+  });
+  if(menu){menu.addEventListener('change',function(){show(Number(menu.value),true);});}
+  var bar=deck.querySelector('.deck-progress > i');
+  var counter=deck.querySelector('.deck-counter');
+  var readEl=deck.querySelector('.deck-read');
+  var prev=deck.querySelector('.deck-prev');
+  var next=deck.querySelector('.deck-next');
+  var current=0;
+  var total=parseInt(deck.getAttribute('data-total'),10);
+  if(!total){total=Math.max(0,steps.length-1);}
+  var visited={};
+  var visitKey='teacher-deck:'+location.pathname+':'+links.map(function(a){return a.textContent;}).join('|');
+  try{visited=JSON.parse(localStorage.getItem(visitKey)||'{}')||{};}catch(e){visited={};}
+  function saveVisited(){
+    try{localStorage.setItem(visitKey,JSON.stringify(visited));}catch(e){}
+  }
+  function renderVisited(){
+    var count=0;
+    links.forEach(function(a,i){
+      var seen=!!visited[i];
+      a.classList.toggle('visited',seen);
+      if(seen && i>0){count++;}
+    });
+    if(readEl){readEl.textContent='看过 '+count+'/'+total;}
+  }
+  function markVisited(index){
+    if(!visited[index]){visited[index]=true;saveVisited();}
+    renderVisited();
+  }
+  function show(index,scroll){
+    current=Math.max(start,Math.min(steps.length-1,index));
+    if(menu){menu.value=String(current);}
+    try{localStorage.setItem(visitKey+':at',String(current));}catch(e){}
+    steps.forEach(function(step,i){
+      var active=i===current;
+      step.classList.toggle('active',active);
+      step.setAttribute('aria-hidden',active?'false':'true');
+    });
+    links.forEach(function(a,i){
+      a.classList.toggle('active',i===current);
+      if(i===current){a.setAttribute('aria-current','step');}else{a.removeAttribute('aria-current');}
+    });
+    if(bar){bar.style.width=(total?current/total*100:0)+'%';}
+    if(counter){counter.textContent=current===0?'开始':current+' / '+total;}
+    markVisited(current);
+    if(prev){prev.disabled=current===start;}
+    if(next){
+      next.textContent=current===steps.length-1?'回到开头 ↑':'下一步 →';
+      next.hidden=steps.length-start<2;
+    }
+    document.body.classList.toggle('last-step',current===steps.length-1);
+    if(scroll){steps[current].tabIndex=-1;steps[current].focus({preventScroll:true});}
+    try{history.replaceState(null,'','#step-'+(current+1));}catch(e){}
+    if(scroll){window.scrollTo({top:0,behavior:'instant'});}
+  }
+  if(prev){prev.addEventListener('click',function(){show(current-1,true);});}
+  if(next){next.addEventListener('click',function(){show(current===steps.length-1?start:current+1,true);});}
+  links.forEach(function(a,i){
+    a.addEventListener('click',function(ev){ev.preventDefault();show(i,true);});
+  });
+  document.addEventListener('keydown',function(ev){
+    if(ev.altKey || ev.ctrlKey || ev.metaKey || document.querySelector('dialog[open]')){return;}
+    if(ev.target && /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)){return;}
+    if(ev.key==='ArrowLeft'){show(current-1,true);}
+    if(ev.key==='ArrowRight'){show(current+1,true);}
+  });
+  var match=/^#step-(\d+)$/.exec(location.hash||'');
+  renderVisited();
+  var resume=start;
+  try{resume=Number(localStorage.getItem(visitKey+':at'))||start;}catch(e){}
+  show(match?parseInt(match[1],10)-1:resume,false);
+  window.addEventListener('hashchange',function(){
+    var target=/^#step-(\d+)$/.exec(location.hash);
+    if(target){show(parseInt(target[1],10)-1,true);}
+  });
+})();
+
+(function(){
+  var root=document.documentElement;
+  var themeBtn=document.getElementById('theme-btn');
+  var themeKey='teacher-theme';
+  var modes=['auto','light','dark'];
+  var themeLabels={auto:'主题：自动',light:'主题：浅色',dark:'主题：深色'};
+  function applyTheme(mode){
+    if(mode==='auto'){root.removeAttribute('data-theme');}
+    else{root.setAttribute('data-theme',mode);}
+    if(themeBtn){themeBtn.textContent=themeLabels[mode]||themeLabels.auto;}
+    try{localStorage.setItem(themeKey,mode);}catch(e){}
+  }
+  var saved='auto';
+  try{saved=localStorage.getItem(themeKey)||'auto';}catch(e){}
+  applyTheme(saved);
+  if(themeBtn){
+    themeBtn.addEventListener('click',function(){
+      var idx=modes.indexOf(saved);
+      saved=modes[(idx+1)%modes.length];
+      applyTheme(saved);
+    });
+  }
+
+  Array.prototype.slice.call(document.querySelectorAll('.flip-card')).forEach(function(card){
+    function toggle(){card.classList.toggle('flipped');}
+    card.addEventListener('click',function(ev){
+      if(ev.target && ev.target.closest && ev.target.closest('a')){return;}
+      toggle();
+    });
+    card.addEventListener('keydown',function(ev){
+      if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();toggle();}
+    });
+  });
+
+  Array.prototype.slice.call(document.querySelectorAll('pre.code')).forEach(function(pre){
+    var btn=document.createElement('button');
+    btn.type='button';
+    btn.className='code-copy';
+    btn.textContent='复制';
+    btn.addEventListener('click',function(){
+      var code=pre.querySelector('code');
+      var text=code?code.textContent:'';
+      function done(){btn.textContent='已复制';setTimeout(function(){btn.textContent='复制';},1400);}
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(text).then(done).catch(function(){});
+      }else{
+        var ta=document.createElement('textarea');
+        ta.value=text;document.body.appendChild(ta);ta.select();
+        try{document.execCommand('copy');done();}catch(e){}
+        document.body.removeChild(ta);
+      }
+    });
+    pre.appendChild(btn);
+  });
+
+  var back=document.getElementById('back-to-chat');
+  if(back){
+    var marker=location.pathname.indexOf('/teacher/');
+    if(marker<0){return;}
+    var dshRoot=(location.pathname.slice(0,marker)||'')+'/';
+    var origin=location.origin;
+    function sameOrigin(url){
+      try{return new URL(url,location.href).origin===origin;}catch(e){return false;}
+    }
+    var openerUrl='';
+    try{
+      if(window.opener && !window.opener.closed){openerUrl=window.opener.location.href||'';}
+    }catch(e){}
+    var ref=document.referrer||'';
+    var target='';
+    if(openerUrl && sameOrigin(openerUrl)){target=openerUrl;}
+    else if(ref && sameOrigin(ref)){target=ref;}
+    else{target=dshRoot;}
+    back.href=target;
+    back.hidden=false;
+    back.addEventListener('click',function(ev){
+      if(openerUrl && window.opener && !window.opener.closed && sameOrigin(openerUrl)){
+        ev.preventDefault();
+        try{window.opener.focus();}catch(e){}
+      }
+    });
+  }
+})();
+
+(function () {
+  "use strict";
+  const all = (root, selector) => Array.from(root.querySelectorAll(selector));
+  all(document, '.predict').forEach(box => {
+    const choices = all(box, '.pick');
+    const result = box.querySelector('.pick-result');
+    choices.forEach(button => button.addEventListener('click', () => {
+      choices.forEach(el => el.setAttribute('aria-pressed', String(el === button)));
+      const correct = button.dataset.right === '1';
+      result.className = 'pick-result ' + (correct ? 'right' : 'retry');
+      result.textContent = (correct ? '对了。' : '再想一步。') + button.dataset.note;
+    }));
+  });
+  all(document, '.walk').forEach(box => {
+    const panels = all(box, '.walk-panel');
+    const back = box.querySelector('.walk-back');
+    const more = box.querySelector('.walk-more');
+    const pos = box.querySelector('.walk-position');
+    let at = 0;
+    function display(n) {
+      at = n;
+      panels.forEach((p, i) => p.hidden = i !== at);
+      back.disabled = at === 0;
+      more.textContent = at === panels.length - 1 ? '从头推演' : '继续推演 →';
+      pos.textContent = (at+1) + ' / ' + panels.length;
+    }
+    display(0);
+    more.addEventListener('click', () => display((at+1) % panels.length));
+    back.addEventListener('click', () => display(Math.max(0, at-1)));
+  });
+  all(document, '.quiz-question').forEach(q => {
+    const prompt = q.querySelector('.quiz-prompt').textContent;
+    q.setAttribute('role', 'group');
+    q.setAttribute('aria-label', prompt);
+    const field = q.querySelector('textarea');
+    if (field) field.setAttribute('aria-label', prompt);
+  });
+  const toolMenu = document.querySelector('.tools');
+  document.addEventListener('click', e => {
+    if (toolMenu && !toolMenu.contains(e.target)) toolMenu.open = false;
+  });
+  const box = document.querySelector('#ask-box');
+  const field = box.querySelector('textarea');
+  const status = box.querySelector('[role=status]');
+  const drafts = new Map();
+  let key = '';
+  document.getElementById('ask').addEventListener('click', () => {
+    const scope = document.querySelector('.deck-step.active') || document.querySelector('.content');
+    const heading = scope.querySelector('h2');
+    const question = scope.querySelector('.pick[aria-pressed="true"]');
+    const panel = scope.querySelector('.walk-panel:not([hidden]) .calc');
+    key = scope.id + (question ? question.innerText : '') + (panel ? panel.textContent : '');
+    let lines = ['我在学《' + document.querySelector('h1').textContent + '》' +
+      (heading ? '，看到“' + heading.textContent + '”' : '') + '。'];
+    if (question) {
+      lines.push(question.closest('.predict').querySelector('.challenge').textContent +
+        ' 我选了“' + question.querySelector('span').textContent + '”。');
+    }
+    if (panel) lines.push('推到这一步：' + panel.textContent);
+    lines.push('我卡在：');
+    field.value = drafts.get(key) || lines.join('\n');
+    status.textContent = '';
+    box.showModal();
+    field.focus();
+    field.setSelectionRange(field.value.length, field.value.length);
+  });
+  field.addEventListener('input', () => {drafts.set(key, field.value); status.textContent = '';});
+  document.querySelector('#ask-copy').addEventListener('click', async () => {
+    let ok = false;
+    try {await navigator.clipboard.writeText(field.value); ok = true;}
+    catch (_) {
+      field.focus(); field.select();
+      try {ok = document.execCommand('copy');} catch (_) {}
+    }
+    status.textContent = ok ? '已复制，粘贴到对话即可。' : '请手动复制选中的文字。';
+  });
+  const prior = [];
+  window.addEventListener('beforeprint', () => {
+    all(document,'details.hint,.lesson-info').forEach(el => {
+      prior.push([el,el.open]);el.open=true;
+    });
+    toolMenu.open = false;
+  });
+  window.addEventListener('afterprint', () => {
+    prior.splice(0).forEach(([el,open]) => el.open = open);
+  });
+})();
+
+</script>
+</body>
+</html>

@@ -203,7 +203,6 @@ def _parse_date(value: Any) -> Optional[date]:
 
 
 def _apply_pass(concept: Dict[str, Any], errors: List[str], kind: str) -> None:
-    before = int(concept.get("level", 0) or 0)
     now = datetime.now().isoformat(timespec="seconds")
     concept["last_result"] = "pass"
     concept["correct_streak"] = int(concept.get("correct_streak", 0) or 0) + 1
@@ -211,42 +210,20 @@ def _apply_pass(concept: Dict[str, Any], errors: List[str], kind: str) -> None:
     interval = REVIEW_INTERVALS[min(concept["review_count"] - 1, len(REVIEW_INTERVALS) - 1)]
     concept["next_review_at"] = _date_str(_today() + timedelta(days=interval))
 
+    # Only an explicit first assessment followed by an independent variant
+    # can unlock the next unit. Ordinary practice may consolidate existing evidence.
     if kind == "first":
         concept["first_pass_at"] = concept.get("first_pass_at") or now
-        concept["level"] = max(before, 2)
-    elif kind == "variant":
-        if concept.get("first_pass_at"):
-            concept["level"] = 3
-            concept["variant_passed"] = True
-            concept["variant_pass_at"] = now
-        else:
-            concept["first_pass_at"] = now
-            concept["level"] = max(before, 2)
-    elif kind == "review":
-        if before < 2:
-            concept["level"] = 2
-        elif before >= 3:
-            concept["level"] = 3
-    else:  # practice
-        if before <= 1:
-            concept["level"] = 2
-            if not concept.get("first_pass_at"):
-                concept["first_pass_at"] = now
-        elif before == 2:
-            concept["level"] = 3
-            concept["variant_passed"] = True
-            concept["variant_pass_at"] = now
-        else:
-            concept["level"] = 3
-
-    concept["advance_ready"] = bool(concept.get("variant_passed")) and int(
-        concept.get("level", 0)
-    ) >= 3
+    elif kind == "variant" and concept.get("first_pass_at"):
+        concept["variant_passed"] = True
+        concept["variant_pass_at"] = now
+    verified = bool(concept.get("first_pass_at") and concept.get("variant_passed"))
+    concept["level"] = 3 if verified else 2
+    concept["advance_ready"] = verified
 
 
 def _apply_partial(concept: Dict[str, Any]) -> None:
-    level = int(concept.get("level", 0) or 0)
-    concept["level"] = max(1, min(level, 1))
+    concept["level"] = 1
     concept["correct_streak"] = 0
     concept["review_count"] = 0
     concept["variant_passed"] = False
@@ -504,18 +481,18 @@ def recommend(state: Dict[str, Any]) -> Dict[str, Any]:
         }
     elif shaky:
         target = shaky[0]
-        needs_variant = not bool(target.get("variant_passed"))
+        needs_first = not bool(target.get("first_pass_at"))
         action = {
             "type": "practice",
             "target": target["name"],
             "unit": target.get("unit", ""),
-            "mode": "variant" if needs_variant else "practice",
+            "mode": "first" if needs_first else "variant",
             "reason": (
-                "首轮检测已通过，但还没换场景验证；先做 1 道变式题，通过后再推进。"
-                if needs_variant
-                else "基本掌握但还不稳，做 2 道换场景的变式题巩固。"
+                "尚未完成独立首轮检测，请先完成首轮，再做变式。"
+                if needs_first
+                else "首轮已通过，再做 1 道换场景变式，验证能否独立迁移。"
             ),
-            "suggested_count": 1 if needs_variant else 2,
+            "suggested_count": 3 if needs_first else 1,
         }
     elif _concept_list(state):
         concepts = _concept_list(state)
@@ -588,6 +565,8 @@ def practice_targets(state: Dict[str, Any], count: int = 3) -> List[Dict[str, An
                     suggestions.append(item)
         if concept["level"] <= 1:
             suggestions.extend(["概念辨析题", "正例/反例判断"])
+        elif concept["level"] == 2 and not concept.get("first_pass_at"):
+            suggestions.extend(["首轮检测题", "概念辨析题", "应用题"])
         elif concept["level"] == 2 and needs_variant:
             suggestions.extend(["换场景变式题", "应用题"])
         elif concept["level"] == 2:

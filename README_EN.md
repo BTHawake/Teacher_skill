@@ -1,3 +1,5 @@
+> **Teaching quality preview** based on v4.3.3. Read the [trial notes in Chinese](试用说明.md) and open the [interactive lesson](examples/deep-lesson.html) locally. The upstream instructions below describe the original release.
+
 # Teacher.skill
 
 > A good teacher isn't someone who gives you answers — it's someone who helps you find them.
