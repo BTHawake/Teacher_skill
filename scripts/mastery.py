@@ -568,7 +568,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 print("状态文件已存在：%s" % path, file=sys.stderr)
                 return 1
             state = default_state(args.name)
-            save_state(path, state)
+            save_state(path, state, create=True)
             print("已创建：%s" % path)
             return 0
 
@@ -596,8 +596,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return 0
 
         if args.command == "advise":
+            if state.get("schema") == "teacher.skill/state/v2":
+                if __package__:
+                    from .curriculum import decision
+                else:
+                    from curriculum import decision
+                _print_json(decision(state))
+                return 0
             action = recommend(state)
-            save_state(path, state)
             if args.json:
                 _print_json(action)
             else:

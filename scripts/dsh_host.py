@@ -282,6 +282,7 @@ def detect(course: str, workspace: str, dsh_url: str = "", server_url: str = "",
                     "chat_hint": "插件已安装，但当前 workspace 还没注册；先运行 dsh_register.py，再生成链接。",
                 }
                 result.update(_link_meta(relative_link, public_base))
+                result.update(share_link=None,share_ready=False)
                 return result
             result = {
                 "mode": "dsh-plugin",
@@ -346,6 +347,7 @@ def main(argv: List[str] | None = None) -> int:
             print(json.dumps(failure, ensure_ascii=False) if args.json else "ERROR: %s" % exc)
             return 2
         result["local_binding_verified"] = registered
+        result.update(share_link=None,share_ready=False,share_hint="请以 teacher.py publish 的页面版本核验为准")
     result["workspace_root"] = str(workspace_root)
     result["course_dir"] = str(workspace_root / DEFAULT_OUTPUT_DIR / safe_component(args.course))
     if args.json:

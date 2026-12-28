@@ -68,13 +68,13 @@ def legacy_answers(course):
 def migrate(course, args):
     if args.target_version != VERSION:
         raise ValueError('仅支持迁移到 ' + VERSION)
-    old = read(course.state) if course.state.exists() else default_state(course.name)
+    old = read(course.state) if course.state.exists() else {'meta':{'name':course.name}}
     if old.get('schema') == SCHEMA:
         course.get()
         return dict(changes=[], applied=False, revision=old['revision'])
     if not course.state.exists() and not course.public.exists():
         raise ValueError('未找到旧课，请使用 init')
-    backup = course.private/'backups'/('pre-v5-'+digest(old)[:16])
+    backup = course.check(course.private/'backups'/('pre-v5-'+digest(old)[:16]))
     if backup.exists():
         raise ValueError('备份位置冲突，保留原件')
     if old.get('meta',{}).get('name') not in (None,course.name,'default'):
@@ -99,6 +99,11 @@ def migrate(course, args):
             shutil.copy2(course.state,backup/'learning-state.json')
         if course.public.exists():
             shutil.copytree(course.public,backup/'course')
+        for copied in backup.rglob('*'):
+            if copied.is_file():
+                source = course.state if copied.parent == backup else course.public / copied.relative_to(backup/'course')
+                if source.read_bytes()!=copied.read_bytes():
+                    raise ValueError('备份校验失败，请核对原件')
         publication.save(course,state,{course.private/'legacy-answers.json':dumps(records)})
         result['applied'] = True
     return result
@@ -130,6 +135,8 @@ def execute(args):
     if cmd=='recover':
         with course.writing():
             return {'revision':course.get()['revision']}
+    if cmd=='preview':
+        return publication.preview(course,args)
     if cmd=='publish':
         return publication.publish(course,args)
     if cmd=='migrate':
@@ -191,7 +198,7 @@ def parser():
     root = argparse.ArgumentParser(description=__doc__)
     root.add_argument('--version',action='version',version=VERSION)
     commands = root.add_subparsers(dest='command',required=True)
-    for name in ('doctor','init','prepare','publish','answers','submit','grade','next','migrate',
+    for name in ('doctor','init','prepare','preview','publish','answers','submit','grade','next','migrate',
                  'skip','resume','materials','recover','sync','export'):
         p = commands.add_parser(name)
         p.add_argument('--course',required=True)
@@ -206,7 +213,7 @@ def parser():
             p.add_argument('--route',type=Path)
         if name=='init':
             p.add_argument('--materials',type=Path)
-        if name in ('publish','grade','materials','submit'):
+        if name in ('preview','publish','grade','materials','submit'):
             p.add_argument('--file',type=Path,required=True)
         if name in ('skip','resume','prepare'):
             p.add_argument('--unit',required=name!='prepare')

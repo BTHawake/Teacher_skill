@@ -61,7 +61,11 @@
   } catch (_) {warn('无法恢复本地草稿，请在离开前复制或导出。');}
   qs.forEach(q => {
     function note(d) {
-      if (state.frozen) return;
+      if (state.frozen) {
+        if (!d.classList.contains('scaffold')) flags(q).solution_seen_before_submit=true;
+        else flags(q).hint_used_before_submit=true;
+        store(); return;
+      }
       flags(q)[d.classList.contains('scaffold')?'hint_used_before_submit':'solution_seen_before_submit']=true;
       draw();
     }
@@ -86,7 +90,7 @@
       if (!answers.some(a=>a.value.trim())) {status.textContent='请至少试答一问。';return;}
       const submission_id = globalThis.crypto?.randomUUID?.() ||
         Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
-      const {events,results,...binding}=info;
+      const {events,results,questions,...binding}=info;
       state.frozen={schema:'teacher.skill/answers/v2',...binding,submission_id,answers,
         submitted_at:new Date().toISOString(),course:card.dataset.course,workspace:card.dataset.workspace||'',
         unit:card.dataset.unit,title:card.dataset.title};
@@ -159,8 +163,28 @@
       const r=await request('results',{submission_id:state.receipt,course_id:info.course_id,
         workspace_id:info.workspace_id});
       status.textContent=r.feedback||'等待批改。';
+      if(r.next){
+        status.textContent+='\n下一步 · '+r.next.reason;
+        if(r.next.href && /^[\w\u4e00-\u9fff.-]+\.html$/.test(r.next.href)){
+          const link=document.createElement('a');link.href=r.next.href;link.textContent=' 打开下一步 →';status.append(link);
+        }
+      }
     }catch(_){status.textContent='暂时无法获取批改，请带回执回到对话。';}
   };
-  if(location.protocol==='file:' && submit) submit.hidden=true;
+  if(info.questions && marker>=0){
+    const dialog=document.querySelector('#ask-box'), output=dialog.querySelector('[role=status]');
+    const send=document.createElement('button');
+    send.type='button';send.className='btn';send.textContent='发给当前会话';
+    dialog.querySelector('#ask-copy').after(send);
+    send.onclick=async()=>{
+      send.disabled=true;output.textContent='正在发送…';
+      try {
+        const r=await request('questions',{...info,step:location.hash,text:dialog.querySelector('textarea').value});
+        output.textContent=r.answer || '已发送，回到会话查看回复。';
+      }catch(_){output.textContent='未确认送达，请复制问题回到对话。';}
+      finally{send.disabled=false;}
+    };
+  }
+  if(location.protocol==='file:' && submit) {submit.hidden=true;warn('当前文件离线打开，请复制答卷或导出。');}
   draw();
 })();

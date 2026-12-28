@@ -7,6 +7,7 @@ artifact_id: variant-04
 title: 变式 · 缓冲区与权限
 kind: practice
 layout: article
+prepared: true
 concepts: [系统调用边界]
 mode: assessment
 assessment_kind: variant

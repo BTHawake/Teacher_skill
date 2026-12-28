@@ -7,6 +7,7 @@ artifact_id: reteach-01
 title: 补讲 · 先找到比较优先级的那一刻
 kind: reteach
 layout: article
+prepared: true
 concepts: [夺回控制权]
 mode: learning
 assessment_kind: practice

@@ -46,6 +46,8 @@ def initialize(course, state, route=None):
     if conflict:
         raise ValueError('旧字段冲突，已停止 ' + ','.join(sorted(conflict)))
     if route is not None:
+        if not isinstance(route, dict):
+            raise ValueError('路线应为 JSON 对象')
         state['route'].update(route)
     units = route_units(state['route'])
     requirements = {}
@@ -59,6 +61,20 @@ def initialize(course, state, route=None):
                 raise ValueError('知识点标识需在课程中唯一 ' + cid)
             all_ids.add(cid)
         requirements[uid] = req.copy()
+    if not units:
+        for concept in state['mastery']['concepts'].values():
+            if not isinstance(concept,dict):
+                raise ValueError('旧概念损坏')
+            if concept.get('unit'):
+                uid = unit_id(concept['unit'])
+                units[uid] = {'id':uid}
+                requirements.setdefault(uid, [])
+        state['route']['units'] = list(units.values())
+    for cid, concept in state['mastery']['concepts'].items():
+        if isinstance(concept,dict) and concept.get('unit') and cid not in all_ids:
+            uid = unit_id(concept['unit'])
+            if uid in requirements and not units[uid].get('required_concepts'):
+                requirements[uid].append(cid)
     state['route']['total_units'] = len(units)
     state['meta']['name'] = course.name
     state.update(schema=SCHEMA, workspace_id=course.workspace_id,
@@ -142,8 +158,10 @@ def decision(state, today=None):
         original = next((a for a in eligible if a['kind'] == 'lesson'), None)
         matches = [a for a in eligible if a['purpose'] == kind
                    and (not count or a['count'] == count)
-                   and (kind == 'lesson' or a['generation'] == len(state['grades'])
-                        and a.get('grade_context') == digest(state['grades']))]
+                   and (kind == 'lesson' or (
+                       a['sheet'] not in state.get('used_sheets', [])
+                       and (a.get('grade_context') == digest(state['grades']) or
+                            (a.get('prepared') and a['purpose'] in ('variant','practice','review','reteach')))))]
         match = matches[-1] if matches else None
         if match:
             count = match['count']
@@ -172,6 +190,9 @@ def decision(state, today=None):
     for u, c, r in active:
         if r.get('advance_ready') and r.get('next_review_at') and r['next_review_at'] <= today:
             return action('review', u, [c], 1, '间隔复习，先独立判断')
+    first_open = next((u for u in rows if u not in done and u not in state['skipped']),None)
+    if first_open and not state['requirements'][first_open]:
+        return action('lesson',first_open,[],0,rows[first_open]['title'])
     for u, c, r in active:
         if r.get('advance_ready'):
             continue

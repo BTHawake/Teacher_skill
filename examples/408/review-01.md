@@ -7,6 +7,7 @@ artifact_id: review-01
 title: 间隔复习 · 靠自愿交还够吗？
 kind: review
 layout: article
+prepared: true
 concepts: [夺回控制权]
 mode: assessment
 assessment_kind: review

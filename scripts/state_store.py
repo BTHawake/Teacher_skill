@@ -198,6 +198,11 @@ class Course:
             state['revision'] += 1
             state['meta']['updated_at'] = state['mastery']['updated_at'] = now()
             files[self.state] = dumps(state)
-        jobs = {str(self.check(p).relative_to(self.root)): body for p, body in files.items()}
+        for path in files:
+            self.check(path)
+            if path.exists() and not path.is_file():
+                raise ValueError('目标文件与目录冲突 %s' % path)
+            path.parent.mkdir(parents=True, exist_ok=True)
+        jobs = {str(p.relative_to(self.root)): body for p, body in files.items()}
         atomic(self.pending, dumps(jobs))
         self.recover()

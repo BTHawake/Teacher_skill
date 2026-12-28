@@ -14,3 +14,5 @@
 .lesson-row{min-width:0}
 .row-main,.lesson-row>*{min-width:0}
 @media(max-width:640px){.index-shell{padding:20px 16px}.topbar-inner{gap:8px;flex-wrap:wrap}.topbar-actions{flex-wrap:wrap}.stats{grid-template-columns:repeat(2,1fr)}.toolbar input{min-width:0;max-width:100%}.filters{flex-wrap:wrap}.next-box{padding:16px}}
+.index-shell .filter,.topbar .btn{min-height:40px}
+.index-shell .next-box .btn{margin-top:8px}

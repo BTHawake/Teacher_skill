@@ -122,7 +122,7 @@ def receipt(course, sid):
     return data
 
 
-def receive(course, data):
+def receive(course, data, owner=None):
     """Retry-safe POST and offline import share this path, including duplicate content."""
     if data.get('schema') != ANSWERS:
         raise ValueError('需要 v2 答卷')
@@ -132,27 +132,27 @@ def receive(course, data):
         sheet = sheet_for(course, state, data)
         rows = normalize_answers(data, sheet)
         key = key_for(sheet)
-        index = course.private / 'attempts' / (key + '.json')
+        index = course.private / 'attempts' / (key + ('-' + owner if owner else '') + '.json')
         prior = read(index) if index.exists() else {}
         content = digest([a['value'].strip() for a in rows])
         path = course.check(course.private / 'submissions' / (sid + '.json'))
         request = digest([key, rows])
         if path.exists():
             old = receipt(course, sid)
-            if request != old['request_digest']:
+            if request != old['request_digest'] or owner != old.get('owner'):
                 raise ValueError('同一提交编号对应不同答案')
             return dict(submission_id=sid, duplicate=True)
         if content in prior:
             return dict(submission_id=prior[content], duplicate=True)
         record = {k: sheet[k] for k in BINDINGS}
-        record.update(schema=ANSWERS, submission_id=sid, answers=rows,
+        record.update(schema=ANSWERS, submission_id=sid, answers=rows, owner=owner,
                       received_at=now(), request_digest=request, sequence=len(prior)+1,
                       submitted_at=str(data.get('submitted_at', ''))[:50])
         prior[content] = sid
         # Private receipt is authoritative. The local compatibility copy is never statically served.
         files = {path: dumps(record), index: dumps(prior),
                  course.private / 'latest.json': dumps({'submission_id': sid})}
-        if not state.get('private_only'):
+        if not owner and not state.get('private_only'):
             files[course.public / 'answers' / 'latest.json'] = dumps(record)
         course.commit(files)
         return dict(submission_id=sid, duplicate=False, count=len(rows))
@@ -248,17 +248,21 @@ def apply_event(concepts, event):
                      correct_streak=0, review_count=0, next_review_at='', recheck=kind == 'review')
             continue
         if result == 'partial':
+            c['level'] = max(1,c.get('level',0))
+            c['fail_count'] = 0
             c['last_error'] = next(m['reason'] for _, m in items if m['result'] == 'partial')
             c['correct_streak'] = 0
             if kind == 'review':
                 c.update(advance_ready=False, recheck=True, level=2, variant_passed=False, next_review_at='')
             continue
         if assisted or kind == 'practice':
+            if kind == 'practice':
+                c['fail_count'] = 0
             continue
         if kind == 'first' and not c.get('advance_ready'):
-            c.update(first_pass_at=event['received_at'], first_sheet=event['sheet'],
+            c.update(first_pass_at=event.get('original_grade_time',event['at']), first_sheet=event['sheet'],
                      first_prompts=event['prompts'], level=2, advance_ready=False, variant_passed=False)
-        elif kind == 'variant' and (c.get('first_pass_at') and event['received_at'] > c['first_pass_at']
+        elif kind == 'variant' and (not c.get('advance_ready') and c.get('first_pass_at') and event['received_at'] > c['first_pass_at']
                 and event['sheet'] != c['first_sheet'] and event['transfer_checked']
                 and not set(c['first_prompts']).intersection(event['prompts'])):
             c.update(variant_passed=True, variant_pass_at=event['at'], level=3, advance_ready=True, recheck=False)
@@ -278,6 +282,8 @@ def grade(course, state, sid, marks, expected, *, replaces=None, reason='', tran
     sheet = sheet_for(course, state, obj)
     if digest([key_for(sheet), obj['answers']]) != obj['request_digest']:
         raise ValueError('答卷内容已变化')
+    if not isinstance(reason,str):
+        raise ValueError('改判原因须为文本')
     if type(transfer_checked) is not bool:
         raise ValueError('transfer_checked 应为布尔值')
     results = criterion_results(sheet, obj, marks)
@@ -297,20 +303,22 @@ def grade(course, state, sid, marks, expected, *, replaces=None, reason='', tran
                  unit_id=sheet['unit_id'], at=now(), received_at=obj['received_at'],
                  results=results, replaces=old, reason=reason, signature=signature,
                  prompts=prompts, transfer_checked=transfer_checked)
-    state['grades'][sid] = gid
     if old:
-        # Replay only on correction, in submission order. Old records remain immutable.
+        event['original_grade_time'] = previous.get('original_grade_time',previous['at'])
+    state['grades'][sid] = gid
+    used = state.setdefault('used_sheets', [])
+    if event['sheet'] not in used:
+        used.append(event['sheet'])
+    if old or state.get('last_graded_at', '') > obj['received_at']:
+        # Out-of-order grading and corrections replay immutable events by receipt time.
         state['mastery']['concepts'] = copy.deepcopy(state['initial_concepts'])
         records = [event if i == gid else read(course.private / 'grades' / (ident(i)+'.json'))
                    for i in state['grades'].values()]
         for r in sorted(records, key=lambda x: x['received_at']):
             apply_event(state['mastery']['concepts'], r)
     else:
-        last = state.get('last_graded_at', '')
-        if last > obj['received_at']:
-            raise ValueError('有更新的评分，请按交卷顺序批改或重新检测')
-        state['last_graded_at'] = obj['received_at']
         apply_event(state['mastery']['concepts'], event)
+    state['last_graded_at'] = max(state.get('last_graded_at',''),obj['received_at'])
     return event, False
 
 

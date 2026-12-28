@@ -7,6 +7,7 @@ artifact_id: practice-control
 title: 限定条件练习 · 谁能获得执行机会？
 kind: practice
 layout: article
+prepared: true
 concepts: [夺回控制权]
 mode: learning
 assessment_kind: practice

@@ -1149,7 +1149,7 @@ LESSON_JS = r"""
   window.addEventListener('beforeprint',function(){
     opened=[];
     document.querySelectorAll('details.answer,details.quiz-answer').forEach(function(d){
-      opened.push([d,d.open]);d.open=true;
+      if(!d.hidden){opened.push([d,d.open]);d.open=true;}
     });
   });
   window.addEventListener('afterprint',function(){
@@ -1466,7 +1466,7 @@ QUIZ_JS = r"""
         return;
       }
       var headers={'Content-Type':'application/json'};
-      if(card.dataset.apiToken){headers['x-teacher-token']=card.dataset.apiToken;}
+
       submitBtn.disabled=true;
       var sent=JSON.stringify(collect());
       setStatus('正在提交…');
@@ -1716,13 +1716,10 @@ def _quiz_data_attrs(api_path: str, workspace: str, api_token: str, meta: Dict[s
     attrs: List[str] = []
     path = normalize_api_path(api_path or str(meta.get("api_path") or ""))
     ws = workspace or str(meta.get("workspace") or "")
-    token = ""  # Never embed credentials. Authentication belongs to the host.
     if path:
         attrs.append(' data-api-path="%s"' % _escape(path))
     if ws:
         attrs.append(' data-workspace="%s"' % _escape(ws))
-    if token:
-        attrs.append(' data-api-token="%s"' % _escape(token))
     return "".join(attrs)
 
 
@@ -1845,7 +1842,7 @@ def render_quiz_card(
         )
     if sheet:
         binding = {k: sheet[k] for k in assessment.BINDINGS}
-        binding.update(events=bool(meta.get('_events')), results=bool(meta.get('_results')))
+        binding.update(events=bool(meta.get('_events')), questions=bool(meta.get('_questions')), results=bool(meta.get('_results')))
         attrs += ' data-binding="%s" data-transport="%s"' % (
             _escape(json.dumps(binding, ensure_ascii=False)), _escape(meta.get('_transport', 'v2')))
         instructions = (('独立检测 · 提交或导出后可对照解法。' if sheet['mode']=='assessment' else
@@ -2074,6 +2071,9 @@ def render_lesson_page(
     quiz_card = render_quiz_card(quiz, meta, server_url, api_path, workspace, api_token)
     if standalone:
         prev_html = next_html = ""
+    if meta.get('_sheet'):
+        prev_html = '<a href="index.html">← 返回课程首页</a>'
+        next_html = ""
     if quiz_card:
         if "<!--QUIZ-->" in content_html:
             content_html = content_html.replace("<!--QUIZ-->", quiz_card)
@@ -2186,7 +2186,7 @@ __ASK__
         "__JS__": LESSON_JS + (ANSWER_JS if meta.get('_sheet') else QUIZ_JS) + DECK_JS + VIVID_JS + classroom.JS,
     }
     page = re.sub(r"__[A-Z][A-Z_]*?__", lambda m: replacements.get(m[0], m[0]), page)
-    return page
+    return re.sub(r"(?m)^ +$", "", page)
 
 
 INDEX_CSS = COMMON_CSS + VIVID_CSS + r"""
@@ -2649,11 +2649,8 @@ def render_index_page(
 })();
 """,
     }
-    page = page.replace("__DUE__HTML__", due_html)
-    page = page.replace("__WEAK__HTML__", weak_html)
-    for key, value in replacements.items():
-        page = page.replace(key, value)
-    return page
+    pattern = "|".join(map(re.escape, sorted(replacements, key=len, reverse=True)))
+    return re.sub(pattern, lambda match: replacements[match[0]], page)
 
 
 # ---------------------------------------------------------------------------
@@ -2936,6 +2933,9 @@ def build_lesson(
 
     folder = safe_component(course_dir_name or course)
     course_dir = output_root / folder
+    guard = output_root.parent / TEACHERS_DIR / folder / 'learning-state.json'
+    if output_root.name == DEFAULT_OUTPUT_DIR and guard.is_file() and json.loads(_read_text(guard)).get('schema') == curriculum.SCHEMA:
+        raise ValueError('该课已启用题卡版本。请使用 teacher.py publish 或 sync，避免旧构建器覆盖索引。')
     course_dir.mkdir(parents=True, exist_ok=True)
 
     kind = str(meta.get("kind") or "lesson").strip().lower()
@@ -3022,6 +3022,9 @@ def rebuild_course(
 ) -> List[Path]:
     folder = safe_component(course_dir_name or course)
     course_dir = output_root / folder
+    guard = output_root.parent / TEACHERS_DIR / folder / 'learning-state.json'
+    if output_root.name == DEFAULT_OUTPUT_DIR and guard.is_file() and json.loads(_read_text(guard)).get('schema') == curriculum.SCHEMA:
+        raise ValueError('该课已启用题卡版本。请使用 teacher.py publish 或 sync，避免旧构建器覆盖索引。')
     if not course_dir.exists():
         raise FileNotFoundError("课程目录不存在：%s" % course_dir)
     entries = scan_entries(course_dir)
@@ -3076,6 +3079,9 @@ def rebuild_index_only(
 ) -> Path:
     folder = safe_component(course_dir_name or course)
     course_dir = output_root / folder
+    guard = output_root.parent / TEACHERS_DIR / folder / 'learning-state.json'
+    if output_root.name == DEFAULT_OUTPUT_DIR and guard.is_file() and json.loads(_read_text(guard)).get('schema') == curriculum.SCHEMA:
+        raise ValueError('该课已启用题卡版本。请使用 teacher.py publish 或 sync，避免旧构建器覆盖索引。')
     if not course_dir.exists():
         raise FileNotFoundError("课程目录不存在：%s" % course_dir)
     entries = scan_entries(course_dir)

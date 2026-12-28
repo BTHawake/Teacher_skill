@@ -7,6 +7,7 @@ artifact_id: variant-01
 title: 变式 · 控制权交给谁
 kind: practice
 layout: article
+prepared: true
 concepts: [夺回控制权]
 mode: assessment
 assessment_kind: variant

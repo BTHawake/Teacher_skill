@@ -7,6 +7,7 @@ artifact_id: variant-03
 title: 变式 · 一次还是两次
 kind: practice
 layout: article
+prepared: true
 concepts: [指令恢复点]
 mode: assessment
 assessment_kind: variant

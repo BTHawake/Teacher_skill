@@ -13,6 +13,11 @@ def build(root, mode='offline', full=True):
     def run(cmd,*args):
         return teacher.execute(teacher.parser().parse_args(
             [cmd,'--workspace-root',str(root),'--course','操作系统',*map(str,args)]))
+    if (Path(root)/'teachers'/'操作系统'/'learning-state.json').exists():
+        from json import loads
+        state=loads((Path(root)/'teachers'/'操作系统'/'learning-state.json').read_text(encoding='utf-8-sig'))
+        if state.get('route',{}).get('example_id')!='teacher-408-v5':
+            raise ValueError('检测到其他操作系统课程，请在空目录运行试课')
     run('init','--route',EXAMPLES/'route.json')
     paths = sorted(EXAMPLES.glob('unit-*.md'))
     if full:

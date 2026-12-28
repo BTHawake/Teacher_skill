@@ -9,6 +9,7 @@ import tempfile
 import time
 from html.parser import HTMLParser
 from pathlib import Path
+import uuid
 from urllib.parse import quote, unquote, urlparse
 from urllib.request import urlopen
 
@@ -37,8 +38,8 @@ def doctor(course, args, use_cache=False):
     public = args.public_base or os.getenv('DSH_PUBLIC_URL') or os.getenv('DSH_WEB_PUBLIC_URL','')
     if public:
         dsh_host.validate_url(public)
-    key = digest([VERSION, course.workspace_id, name, public, dsh_host._candidate_dsh_urls(args.dsh_url)])
-    cache = course.private / 'host-cache.json'
+    key = digest([VERSION, course.workspace_id, name, public, args.remote, os.getenv('DSH_TEACHER_VERSION'), dsh_host._candidate_dsh_urls(args.dsh_url)])
+    cache = course.check(course.private / 'host-cache.json')
     if use_cache and cache.exists() and time.time()-cache.stat().st_mtime < 300:
         try:
             saved = read(cache)
@@ -178,6 +179,26 @@ def save(course, state, files):
     return action
 
 
+def preview(course, args):
+    """Rebuild an old manuscript without touching the published page, index or learning state."""
+    raw = args.file.read_text(encoding='utf-8-sig')
+    meta, body = html.parse_frontmatter(raw)
+    if any(k.startswith('_') for k in meta):
+        raise ValueError('内部字段不能写入讲稿')
+    meta.update(standalone=True)
+    renderer = html.MarkdownRenderer()
+    content, headings = renderer.render(html.strip_leading_h1(body))
+    if renderer.quiz_error:
+        raise ValueError(renderer.quiz_error)
+    page = html.render_lesson_page(meta,content,headings,course.name,quiz=renderer.quiz)
+    dest = course.check(course.private/'previews'/uuid.uuid4().hex/(ident(args.file.stem)+'.html'))
+    atomic(dest,page)
+    result = verify_page.verify_file(dest)
+    if not result['ok']:
+        raise ValueError(str(result['errors']))
+    return dict(preview=str(dest), published=False, warnings=result['warnings'])
+
+
 def publish(course, args):
     raw = args.file.read_text(encoding='utf-8-sig')
     errors, notes = check_lesson.check(raw)
@@ -205,6 +226,10 @@ def publish(course, args):
     if args.mode in ('auto','dsh'):
         host = doctor(course,args,True)
     dsh = host['mode'] == 'dsh-plugin' and bool(host.get('base'))
+    if args.remote and args.mode=='local':
+        raise ValueError('远程交付请使用 DSH 或离线文件')
+    if args.mode in ('auto','dsh') and not dsh and host['mode']!='course-server':
+        notes.append('DSH 未能确认发布条件，已保留离线文件。宿主状态 '+host['mode'])
     local = args.mode == 'local' or (args.mode=='auto' and not dsh and not args.remote and host['mode']=='course-server')
     delivery = 'dsh' if dsh else 'local' if local else 'offline'
     caps = host['capabilities']
@@ -218,6 +243,8 @@ def publish(course, args):
             state['route']['total_units'] = len(units)
             state['requirements'][uid] = []
         req = state['requirements'][uid]
+        if len(req)>1 and not meta.get('concepts'):
+            raise ValueError('多概念单元请写明 concepts')
         concepts = [ident(x) for x in html.as_list(meta.get('concepts'))] or req[:1] or [uid+'-core']
         for c in concepts:
             if any(c in arr for unit, arr in state['requirements'].items() if unit != uid):
@@ -226,8 +253,6 @@ def publish(course, args):
                 if kind != 'lesson' or (state.get('fixed_concepts',{}).get(uid)):
                     raise ValueError('未知检测目标 ' + c)
                 req.append(c)
-        if kind=='lesson' and len(concepts)>1 and not meta.get('concepts'):
-            raise ValueError('多概念单元请写明 concepts')
         art = state['artifacts']
         old = art.get(aid)
         if old and (old['unit_id'],old['lesson_id'],old['kind']) != (uid,lesson_id,kind):
@@ -239,7 +264,27 @@ def publish(course, args):
         cache_hit = bool(old and old['build']==build and target.exists() and
                          old['html_digest']==digest(target.read_bytes()))
         files = {}
-        if not cache_hit:
+        if old and target.exists() and old['html_digest']!=digest(target.read_bytes()):
+            raise ValueError('现有 HTML 已在发布流程外修改，请先保留并核对原件')
+        if cache_hit and args.copy_source:
+            dest = course.public/(aid+'.md')
+            if not dest.exists():
+                files[dest] = raw
+            elif dest.read_text(encoding='utf-8-sig') != raw:
+                raise ValueError('请先核对课程中的同名讲稿')
+        if cache_hit and args.action_id:
+            action = curriculum.decision(state)
+            if (action['action_id'] != args.action_id or old['purpose'] != action['kind']
+                    or old['unit_id'] != action['unit_id']
+                    or not set(action['target_concept_ids']).issubset(old['concepts'])
+                    or (action['expected_count'] and old['count'] != action['expected_count'])):
+                raise ValueError('下一步决策已变化或目标不匹配')
+            if any((course.private/'attempts').glob(old['sheet']+'.json')) or any(
+                    (course.private/'attempts').glob(old['sheet']+'-*.json')):
+                raise ValueError('此题卡已使用，请换新题')
+            old.update(generation=len(state['grades']),grade_context=digest(state['grades']))
+            save(course,state,files)
+        elif not cache_hit:
             rev = old['revision']+1 if old else 1
             versions = list(old['versions']) if old else []
             if old and target.exists():
@@ -257,6 +302,8 @@ def publish(course, args):
             purpose = meta.get('purpose') or (kind if kind in ('lesson','reteach') else sheet['kind'])
             if purpose not in ('lesson','reteach','review','practice','variant','first','prerequisite','missing'):
                 raise ValueError('purpose 无效')
+            if purpose in ('missing','prerequisite','reteach','practice') and sheet['kind']!='practice':
+                raise ValueError('补答、先修、补讲与练习不能代替独立检测')
             if purpose in ('first','variant','review') and (sheet['kind'] != purpose or sheet['mode']!='assessment'):
                 raise ValueError('独立检测的类型和模式不匹配')
             action = curriculum.decision(state)
@@ -266,7 +313,7 @@ def publish(course, args):
             if (purpose == action['kind'] and action['unit_id']==uid and purpose!='lesson'
                     and set(action['target_concept_ids']).issubset(concepts) and action['expected_count']!=count):
                 raise ValueError('实际题数与决策不符，期望 %d 题' % action['expected_count'])
-            obj.update(purpose=purpose, sheet=assessment.key_for(sheet))
+            obj.update(purpose=purpose, prepared=meta.get('prepared') is True, sheet=assessment.key_for(sheet))
             if obj['sheet'] in state['sheets']:
                 raise ValueError('重复使用题卡版本')
             state['sheets'][obj['sheet']] = digest(sheet)
@@ -281,7 +328,7 @@ def publish(course, args):
             obj['source_digest'] = digest(raw)
             meta.update(_sheet=sheet, _cid=state['course_id'],_position=state['course_id']+'/'+aid,
                         _build=build, _transport='v1' if dsh and 'answers-v2' not in caps else 'v2',
-                        _events='events' in caps, _results=local or 'results' in caps,
+                        _events='events' in caps, _questions='questions' in caps, _results=local or 'results' in caps,
                         standalone=delivery=='offline')
             meta['sources'] = html.as_list(meta.get('sources')) + [
                 ' · '.join(str(s[k]) for k in ('edition','chapter','locator','scope')) for s in source]
@@ -297,8 +344,8 @@ def publish(course, args):
             if dsh:
                 state['private_only'] = True
             save(course,state,files)
-        elif not (course.public/'index.html').exists() or curriculum.decision(state) != state['mastery']['next_action']:
-            save(course,state,{})
+        elif files or not (course.public/'index.html').exists() or curriculum.decision(state) != state['mastery']['next_action']:
+            save(course,state,files)
     link = None
     if dsh or local:
         base = host['base']+'/' if dsh else server(course)

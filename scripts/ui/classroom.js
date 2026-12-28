@@ -5,11 +5,15 @@
   all(document, '.predict').forEach(box => {
     const choices = all(box, '.pick');
     const result = box.querySelector('.pick-result');
+    let errors = 0;
     choices.forEach(button => button.addEventListener('click', () => {
       choices.forEach(el => el.setAttribute('aria-pressed', String(el === button)));
       const correct = button.dataset.right === '1';
       result.className = 'pick-result ' + (correct ? 'right' : 'retry');
-      result.textContent = (correct ? '对了。' : '再想一步。') + button.dataset.note;
+      if(!correct) errors++;
+      result.textContent = (correct ? '对了。' : '再想一步。') + button.dataset.note +
+        (correct ? ' 用自己的话说说，改变哪个条件会让答案不同？' :
+          errors>1 ? ' 换一种表示，画出前后两种状态，再试一次。' : '');
     }));
   });
   all(document, '.walk').forEach(box => {
@@ -78,6 +82,7 @@
   const prior = [];
   window.addEventListener('beforeprint', () => {
     all(document,'details.hint,.lesson-info').forEach(el => {
+      if(el.closest('.quiz-question')?.querySelector('.quiz-answer[hidden]')) return;
       prior.push([el,el.open]);el.open=true;
     });
     toolMenu.open = false;

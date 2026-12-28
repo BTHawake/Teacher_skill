@@ -7,6 +7,7 @@ artifact_id: variant-02
 title: 变式 · 保护新的入口
 kind: practice
 layout: article
+prepared: true
 concepts: [权限保护]
 mode: assessment
 assessment_kind: variant

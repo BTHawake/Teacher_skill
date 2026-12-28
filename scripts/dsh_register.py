@@ -7,6 +7,11 @@ listed there, so the AI never needs to hardcode a machine path.
 """
 from __future__ import annotations
 
+if __package__:
+    from . import state_store
+else:
+    import state_store
+
 import argparse
 import json
 import os
@@ -56,6 +61,11 @@ def register(registry: Path, workspace: str, root: Path) -> Dict[str, Any]:
         raise ValueError("workspace name must be a single path segment")
     if not root.exists() or not root.is_dir():
         raise ValueError("workspace root does not exist: %s" % root)
+    with state_store.lock(registry.parent):
+        return _register(registry, workspace, root)
+
+
+def _register(registry, workspace, root):
     data = load(registry)
     workspaces = data.setdefault("workspaces", {})
     result = {"ok": True, "registry": str(registry), "workspace": workspace, "root": str(root.resolve())}
@@ -63,9 +73,7 @@ def register(registry: Path, workspace: str, root: Path) -> Dict[str, Any]:
         return result
     workspaces[workspace] = str(root.resolve())
     registry.parent.mkdir(parents=True, exist_ok=True)
-    temp = registry.with_name(registry.name + ".tmp")
-    temp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    temp.replace(registry)
+    state_store.atomic(registry, state_store.dumps(data))
     return result
 
 
