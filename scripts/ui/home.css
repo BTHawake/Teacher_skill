@@ -1,0 +1,16 @@
+:root,html[data-theme=light]{--bg:#fafaf6;--card:white;--accent:#116659;--accent-soft:#e1f2e9;--text:#18342e;--muted:#547169;--border:#dce6de}
+@media(prefers-color-scheme:dark){html:not([data-theme]){--bg:#151d1d;--card:#1b2726;--text:#e7f0ed;--muted:#abbcb5;--border:#394a47;--accent:#86dec1;--accent-soft:#1a3933}}
+.index-shell{max-width:970px;padding-top:32px;overflow-wrap:anywhere}
+.index-hero,.next-box,.lesson-row,.stat{box-shadow:none;background:var(--card);border:1px solid var(--border)}
+.index-hero{padding:0;border:0;background:none;margin-bottom:22px}
+.index-hero h1{font-family:"Songti SC","Noto Serif CJK SC",serif;font-size:clamp(30px,4vw,44px);margin:4px 0}
+#recent{font-size:14px;color:var(--muted)}
+.next-box{padding:24px;border-radius:16px;background:var(--accent-soft);margin-bottom:20px}
+.next-box h2{font-size:17px;margin:0}
+.next-box .btn{padding:10px 16px;min-height:44px;text-decoration:none}
+.next-box .primary-next,.logo{background:#116659;color:white}
+.next-box .primary-next:hover{background:#0a5146;color:white}
+.stat{border-radius:14px}
+.lesson-row{min-width:0}
+.row-main,.lesson-row>*{min-width:0}
+@media(max-width:640px){.index-shell{padding:20px 16px}.topbar-inner{gap:8px;flex-wrap:wrap}.topbar-actions{flex-wrap:wrap}.stats{grid-template-columns:repeat(2,1fr)}.toolbar input{min-width:0;max-width:100%}.filters{flex-wrap:wrap}.next-box{padding:16px}}

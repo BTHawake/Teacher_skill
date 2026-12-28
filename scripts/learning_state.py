@@ -23,67 +23,23 @@ else:
     from course_paths import TEACHERS_DIR, local_path, safe_component
 
 
-def default_state(name="default"):
-    """返回默认的学习状态结构。"""
-    now = datetime.now().isoformat()
-    return {
-        "meta": {
-            "name": name,
-            "created_at": now,
-            "updated_at": now,
-            "version": "4.3.3"
-        },
-        "user": {
-            "level": None,
-            "familiar_fields": [],
-            "learning_goal": "",
-            "time_expectation": ""
-        },
-        "route": {
-            "subject": "",
-            "material_type": "",
-            "total_units": 0,
-            "units": []
-        },
-        "progress": {
-            "status": "new",
-            "current_unit_index": 0,
-            "completed_units": [],
-            "overall_percent": 0
-        },
-        "verification": {
-            "checkpoints": [],
-            "final_result": None
-        },
-        "review": {
-            "last_check_at": None,
-            "due_count": 0,
-            "overdue": []
-        },
-        "mastery": {
-            "version": "4.3.3",
-            "concepts": {},
-            "next_action": None
-        }
-    }
+if __package__:
+    from . import state_store
+else:
+    import state_store
+
+default_state = state_store.default_state
 
 
 def load_state(path):
-    """从文件加载学习状态，不存在则打印错误并返回None。"""
     if not os.path.exists(path):
-        e = json.dumps({"error": "file not found: " + path})
-        print(e)
+        print(json.dumps({"error": "file not found: " + path}))
         return None
-    with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)
+    return state_store.load_state(path)
 
 
 def save_state(path, state, *, create=False):
-    """保存学习状态到文件，自动创建父目录。"""
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    state["meta"]["updated_at"] = datetime.now().isoformat()
-    with open(path, "x" if create else "w", encoding="utf-8") as f:
-        json.dump(state, f, ensure_ascii=False, indent=2)
+    state_store.save_state(path, state, create=create)
     print(json.dumps({"status": "saved", "path": path}))
 
 

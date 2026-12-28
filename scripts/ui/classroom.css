@@ -172,3 +172,21 @@ details.hint[open] .answer-body{padding:12px 0}
   .shell{display:block;padding:0}
   html body{--text:#000;--bg:#fff;--card:#fff;--muted:#444;--accent:#114b43;--warm:#733300}
 }
+.single-column .shell{grid-template-columns:minmax(0,754px);justify-content:center}
+.lesson,.content,.quiz-form,.shell>*{min-width:0}
+.content .table-wrap,.content pre{overflow-x:auto;max-width:100%}
+.quiz-question [hidden],.quiz-actions [hidden],.quiz-card [hidden]{display:none!important}
+.aid-status,.storage-note,.quick{color:var(--warm);font-size:14px}
+.quiz-actions{display:flex;gap:8px;flex-wrap:wrap}
+.quiz-status{white-space:pre-wrap;overflow-wrap:anywhere}
+.quiz-question .context{font-size:16px;font-weight:600;margin:.5em 0}
+.quiz-submission{width:100%;min-height:12em}
+.quiz-card .quiz-card-head{flex-wrap:wrap}
+.quiz-card .quiz-card-head span{white-space:normal}
+.quiz-card .quiz-count{flex-shrink:0}
+@media(max-width:900px){
+ .layout-article .toc{display:none}
+ .topbar-actions{flex-wrap:wrap}
+ .quiz-text{font-size:16px}
+}
+@media print{.quiz-card [hidden].quiz-answer{display:none!important}.quiz-question:has(.quiz-answer[hidden]) .scaffold{display:none}}

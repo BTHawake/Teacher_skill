@@ -22,7 +22,18 @@ from pathlib import Path
 from typing import Any, Dict, List
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urljoin, urlparse
-from urllib.request import Request, urlopen
+from urllib.request import Request, urlopen, HTTPRedirectHandler, build_opener
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def authorized_get(url, token, timeout=3):
+    return build_opener(NoRedirect()).open(
+        Request(url, headers={"Authorization": "Bearer " + token}), timeout=timeout)
+
 
 if __package__:
     from . import dsh_register
@@ -37,22 +48,28 @@ DEFAULT_SERVER_URLS = ("http://127.0.0.1:8765",)
 INSTALL_REPO = "git@github.com:BTHawake/dsh-Teacher-skill.git"
 
 
-def _json_get(url: str, timeout: float = 1.0) -> Dict[str, Any] | None:
+def _json_get(url, timeout=1.0, token=""):
     try:
         request = Request(url, headers={"accept": "application/json"})
-        with urlopen(request, timeout=timeout) as response:
-            if response.status != 200:
-                return None
-            data = json.loads(response.read().decode("utf-8"))
-            return data if isinstance(data, dict) else None
-    except (URLError, OSError, ValueError, UnicodeError):
+        with (authorized_get(url, token, timeout) if token else urlopen(request, timeout=timeout)) as response:
+            raw = response.read(131072)
+            if b"<html" in raw.lower() or b"<!doctype html" in raw.lower():
+                return {"_status":"login-or-html"}
+            data = json.loads(raw.decode("utf-8"))
+            return data if isinstance(data, dict) else {"_status":"invalid-health"}
+    except HTTPError as exc:
+        return {"_status": {401:"auth-required", 403:"forbidden", 404:"route-unknown",
+                            302:"login-or-html"}.get(exc.code, "http-"+str(exc.code))}
+    except (ValueError, UnicodeError):
+        return {"_status":"invalid-health"}
+    except (URLError, OSError):
         return None
 
 
 def _candidate_dsh_urls(explicit: str = "") -> List[str]:
     urls: List[str] = []
     if explicit:
-        urls.append(explicit)
+        return [explicit.rstrip("/")]
     for key in ("DSH_WEB_PUBLIC_URL", "DSH_WEB_URL", "DSH_WEB_GUI_URL", "DSH_URL"):
         value = os.environ.get(key)
         if value:
@@ -196,31 +213,50 @@ def _server_result(course: str, workspace: str, server_url: str, course_dir: Pat
         "start_command": _command("course_server.py", "--course", course,
                                   "--output-dir", str(course_dir.parent), "--port", str(port)),
         "plugin": None,
-        "install_required": True,
+        "install_required": False,
         "temporary": False,
         "recommended": "course-server",
-        "install": _install_info(),
     }
     result.update(_link_meta(link, ""))
     return result
 
 
 def detect(course: str, workspace: str, dsh_url: str = "", server_url: str = "", public_base: str = "",
-           workspace_root: Path | None = None) -> Dict[str, Any]:
+           workspace_root: Path | None = None, token: str = "") -> Dict[str, Any]:
     workspace = _safe_name(workspace)
     course = safe_component(course)
     root = (workspace_root or Path.cwd()).resolve()
     course_dir = root / DEFAULT_OUTPUT_DIR / course
-    public_base = _public_base(public_base)
+    public_base = validate_url(public_base) if public_base else ""
     encoded_workspace = quote(workspace, safe="")
     encoded_course = quote(course, safe="")
     relative_link = "/teacher/%s/%s/index.html" % (encoded_workspace, encoded_course)
 
     dsh_bases = _candidate_dsh_urls(dsh_url)
     for base in dsh_bases:
-        health = _json_get(urljoin(base + "/", "teacher/api/health"))
+        validate_url(base)
+        probe_url = base + "/teacher/api/health"
+        health = _json_get(probe_url)
+        if health and health.get("_status") == "auth-required" and token and dsh_url:
+            health = _json_get(probe_url, token=token) or {"_status":"auth-required"}
+        if health and health.get("_status"):
+            why = health["_status"]
+            return {"mode":"dsh-"+why, "reason":why, "dsh_url":base,
+                    "workspace":workspace, "course":course, "install_required":False,
+                    "share_ready":False, "recommended":{
+                        "auth-required":"authenticate", "forbidden":"check-permission"
+                    }.get(why, "check-base-and-prefix")}
+        if health and health.get("plugin_absent") is True and health.get("service") == "dsh":
+            return {"mode":"dsh-plugin-missing","reason":"host confirms absence",
+                    "workspace":workspace,"course":course,"install_required":True,
+                    "share_ready":False,"recommended":"review-installation"}
         if health and health.get("plugin") == PLUGIN_NAME and health.get("ok"):
             workspaces = health.get("workspaces")
+            health = {k:health[k] for k in ("plugin","version","ok","configured","capabilities")
+                      if k in health}
+            health["prefix"] = "/teacher"
+            health["capabilities"] = [v for v in ("answers-v2","events","results","questions")
+                                      if v in (health.get("capabilities") or [])]
             needs_register = False
             if isinstance(workspaces, list) and workspace not in workspaces:
                 # Legacy installs may still use a single workspaceRoot and list no workspaces.
@@ -266,28 +302,19 @@ def detect(course: str, workspace: str, dsh_url: str = "", server_url: str = "",
             return result
 
     server = _server_result(course, workspace, server_url, course_dir)
-    dsh_base = next((base for base in dsh_bases if _http_ok(base + "/")), "")
-    if dsh_base:
-        result = {
-            "mode": "dsh-plugin-missing",
-            "reason": "DSH web is reachable, but the /teacher plugin is not mounted.",
-            "dsh_url": dsh_base,
-            "workspace": workspace,
-            "course": course,
-            "api_path": "/teacher/api/answers",
-            "link": relative_link,
-            "local_url": dsh_base + relative_link,
-            "plugin": None,
-            "install_required": True,
-            "temporary": True,
-            "recommended": "install-plugin",
-            "chat_hint": "检测到你在 DSH 上，但 /teacher 插件还没装。8765 只是临时回退，需要额外端口转发；装插件后链接直接跟着 DSH 域名走。要现在装吗？（安装需要重启一次 DSH）",
-            "install": _install_info(),
-            "fallback": {**server, "temporary": True},
-        }
-        result.update(_link_meta(relative_link, public_base))
-        return result
+    if any(_http_ok(base+"/") for base in dsh_bases):
+        return dict(mode="dsh-unconfirmed", reason="检查登录及公共前缀", workspace=workspace,
+                    course=course, share_ready=False, install_required=False, fallback=server)
+    server.update(host_status="unreachable")
     return server
+
+
+def validate_url(url):
+    parsed = urlparse(url)
+    if (parsed.scheme not in ("http","https") or not parsed.hostname or parsed.username
+            or parsed.password or parsed.query or parsed.fragment or "@" in parsed.netloc):
+        raise ValueError("请提供不含凭据或查询参数的 HTTP(S) 根地址")
+    return url.rstrip("/")
 
 
 def main(argv: List[str] | None = None) -> int:

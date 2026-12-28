@@ -30,7 +30,12 @@ from datetime import datetime
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, Optional, Sequence
-from urllib.parse import urlparse
+from urllib.parse import urlparse, unquote
+import uuid
+if __package__:
+    from . import assessment, state_store
+else:
+    import assessment, state_store
 
 if __package__:
     from .lesson_html import VERSION
@@ -43,10 +48,7 @@ MAX_BODY = 1_000_000
 
 
 def _json_write(path: Path, data: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    state_store.atomic(path, state_store.dumps(data))
 
 
 def _clean_unit(value: Any) -> str:
@@ -67,7 +69,7 @@ class CourseHandler(SimpleHTTPRequestHandler):
         super().__init__(*args, **kwargs)
 
     def end_headers(self) -> None:
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.send_header("Cache-Control", "no-store")
@@ -86,7 +88,12 @@ class CourseHandler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self) -> None:  # noqa: N802
-        if urlparse(self.path).path != "/api/answers":
+        origin = self.headers.get('Origin')
+        if origin and origin != 'http://' + self.headers.get('Host', ''):
+            self._send_json(403, {"ok": False, "error":"origin mismatch"})
+            return
+        endpoint = urlparse(self.path).path
+        if endpoint not in ("/api/answers", "/api/results"):
             self._send_json(404, {"ok": False, "error": "not found"})
             return
         try:
@@ -102,7 +109,22 @@ class CourseHandler(SimpleHTTPRequestHandler):
         except (UnicodeError, json.JSONDecodeError):
             self._send_json(400, {"ok": False, "error": "invalid JSON"})
             return
-        if not isinstance(data, dict) or not isinstance(data.get("answers"), list):
+        if isinstance(data, dict) and (data.get("schema") == assessment.ANSWERS or endpoint == "/api/results"):
+            try:
+                course = state_store.Course(self.answer_dir.parents[2], self.course)
+                if self.answer_dir.parent.resolve() != course.public:
+                    raise ValueError('课程目录不匹配')
+                if endpoint == '/api/results':
+                    result = assessment.feedback(course, data)
+                else:
+                    result = assessment.receive(course, data)
+                self._send_json(200, dict(result, ok=True))
+            except (ValueError, KeyError, TypeError, OSError) as e:
+                self._send_json(409, {"ok":False,"error":str(e) if isinstance(e, ValueError) else "invalid record"})
+            return
+        if (not isinstance(data, dict) or data.get('course', self.course) != self.course
+                or data.get('schema', 'teacher.skill/answers/v1') != 'teacher.skill/answers/v1'
+                or not isinstance(data.get("answers"), list)):
             self._send_json(400, {"ok": False, "error": "answers must be a list"})
             return
         answers = []
@@ -126,16 +148,19 @@ class CourseHandler(SimpleHTTPRequestHandler):
             "submitted_at": str(data.get("submitted_at") or now.isoformat(timespec="seconds")),
             "received_at": now.isoformat(timespec="seconds"),
         }
+        record["submission_id"] = uuid.uuid4().hex
+        record["assistance"] = "unknown"
         self.answer_dir.mkdir(parents=True, exist_ok=True)
         latest = self.answer_dir / "latest.json"
-        stamped = self.answer_dir / ("%s-%s.json" % (_clean_unit(unit), now.strftime("%Y%m%d-%H%M%S")))
-        _json_write(latest, record)
-        _json_write(stamped, record)
+        stamped = self.answer_dir / ("%s-%s.json" % (_clean_unit(unit), now.strftime("%Y%m%d-%H%M%S-") + record["submission_id"]))
+        with state_store.lock(self.answer_dir):
+            _json_write(stamped, record)
+            _json_write(latest, record)
         self._send_json(
             200,
             {
                 "ok": True,
-                "path": str(latest),
+                "submission_id": record["submission_id"],
                 "count": len(answers),
             },
         )
@@ -148,7 +173,7 @@ class CourseHandler(SimpleHTTPRequestHandler):
                 "course_key": course_key(self.answer_dir.parent),
             })
             return
-        if path == "/api/answers/latest":
+        if path == "/api/answers/latest" and not (self.answer_dir.parents[2] / 'teachers' / self.course / 'learning-state.json').exists():
             latest = self.answer_dir / "latest.json"
             if not latest.exists():
                 self._send_json(404, {"ok": False, "error": "no answers yet"})
@@ -160,7 +185,30 @@ class CourseHandler(SimpleHTTPRequestHandler):
                 return
             self._send_json(200, {"ok": True, "data": payload})
             return
-        super().do_GET()
+        if self.allowed_asset():
+            super().do_GET()
+        else:
+            self.send_error(404)
+
+    def allowed_asset(self):
+        path = unquote(urlparse(self.path).path)
+        root = self.answer_dir.parent.resolve()
+        if path == "/":
+            return (root/"index.html").is_file() and not (root/"index.html").is_symlink()
+        name = path[1:]
+        return (path.startswith("/") and "/" not in name and "\\" not in name and not name.startswith(".")
+                and (root/name).suffix.lower() in (".html", ".jpg", ".jpeg", ".png", ".webp", ".gif")
+                and (root/name).resolve().parent == root and (root/name).is_file() and not (root/name).is_symlink())
+
+    def do_HEAD(self):
+        if self.allowed_asset():
+            super().do_HEAD()
+        else:
+            self.send_error(404)
+
+    def list_directory(self, path):
+        self.send_error(404)
+        return None
 
     def log_message(self, fmt: str, *args: Any) -> None:
         sys.stderr.write("[course] " + (fmt % args) + "\n")
@@ -195,9 +243,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         )
         return 2
     answer_dir = course_dir / "answers"
-    handler = functools.partial(CourseHandler, directory=str(course_dir))
-    CourseHandler.answer_dir = answer_dir
-    CourseHandler.course = args.course
+    if args.host not in ("127.0.0.1","localhost"):
+        print("仅支持本机监听，请通过 DSH 使用远程地址", file=sys.stderr)
+        return 2
+    handler = type('BoundCourse', (CourseHandler,), dict(answer_dir=answer_dir, course=args.course))
     try:
         server = ThreadingHTTPServer((args.host, args.port), handler)
     except OSError as exc:

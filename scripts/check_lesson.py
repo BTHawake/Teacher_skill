@@ -70,7 +70,16 @@ def check(raw: str) -> Tuple[List[str], List[str]]:
     if 'class="quiz-error"' in content and not renderer.quiz_error:
         errors.append("随堂组件解析失败，见上方警告")
     quiz = renderer.quiz or {}
-    check_questions(quiz, errors, notes)
+    try:
+        parts = lesson.assessment.flatten(quiz.get('questions', []))
+        check_questions({'questions':parts}, errors, notes)
+        for q in quiz.get('questions', []):
+            if 'parts' in q and missing(q.get('prompt')):
+                errors.append('分问题缺少总题干')
+    except (ValueError, AttributeError, TypeError) as exc:
+        errors.append('题卡无效 ' + str(exc))
+        if all(isinstance(q, dict) and 'parts' not in q for q in quiz.get('questions', [])):
+            check_questions(quiz, errors, notes)
     count = len(quiz.get("questions", []))
     kind = meta.get("kind", "lesson")
     if not count:

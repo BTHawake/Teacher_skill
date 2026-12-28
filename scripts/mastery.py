@@ -30,7 +30,10 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
-VERSION = "4.3.3"
+if __package__:
+    from .state_store import VERSION, default_state, load_state, normalize_state, save_state
+else:
+    from state_store import VERSION, default_state, load_state, normalize_state, save_state
 LEVEL_LABELS = {0: "未掌握", 1: "模糊", 2: "基本掌握", 3: "掌握"}
 REVIEW_INTERVALS = [1, 3, 7, 14, 30]
 
@@ -76,97 +79,6 @@ ERROR_SUGGESTIONS = {
 
 # ---------------------------------------------------------------------------
 # 状态结构
-# ---------------------------------------------------------------------------
-
-
-def default_state(name: str = "default") -> Dict[str, Any]:
-    now = datetime.now().isoformat(timespec="seconds")
-    return {
-        "meta": {
-            "name": name,
-            "created_at": now,
-            "updated_at": now,
-            "version": VERSION,
-        },
-        "user": {
-            "level": None,
-            "familiar_fields": [],
-            "learning_goal": "",
-            "time_expectation": "",
-            "preference": "",
-        },
-        "route": {"subject": name, "material_type": "", "total_units": 0, "units": []},
-        "progress": {
-            "status": "new",
-            "current_unit_index": 0,
-            "completed_units": [],
-            "overall_percent": 0,
-        },
-        "verification": {"checkpoints": [], "final_result": None},
-        "review": {"last_check_at": None, "due_count": 0, "overdue": []},
-        "mastery": {
-            "version": VERSION,
-            "concepts": {},
-            "next_action": None,
-            "updated_at": now,
-        },
-    }
-
-
-def normalize_state(state: Dict[str, Any]) -> Dict[str, Any]:
-    """补齐旧版 state 缺失的字段；不删除任何已有数据。"""
-    if not isinstance(state, dict):
-        raise ValueError("state 根节点必须是对象")
-    state.setdefault("meta", {})
-    state["meta"].setdefault("name", "default")
-    state["meta"].setdefault("created_at", datetime.now().isoformat(timespec="seconds"))
-    state["meta"]["version"] = VERSION
-    state.setdefault("user", {})
-    state.setdefault("route", {})
-    state["route"].setdefault("subject", state["meta"].get("name", ""))
-    state["route"].setdefault("total_units", 0)
-    state["route"].setdefault("units", [])
-    state.setdefault("progress", {})
-    state["progress"].setdefault("status", "new")
-    state["progress"].setdefault("current_unit_index", 0)
-    state["progress"].setdefault("completed_units", [])
-    state["progress"].setdefault("overall_percent", 0)
-    state.setdefault("verification", {"checkpoints": [], "final_result": None})
-    state.setdefault("review", {"last_check_at": None, "due_count": 0, "overdue": []})
-    state.setdefault(
-        "mastery",
-        {
-            "version": VERSION,
-            "concepts": {},
-            "next_action": None,
-            "updated_at": datetime.now().isoformat(timespec="seconds"),
-        },
-    )
-    state["mastery"].setdefault("version", VERSION)
-    state["mastery"].setdefault("concepts", {})
-    state["mastery"].setdefault("next_action", None)
-    return state
-
-
-def load_state(path: Path) -> Dict[str, Any]:
-    if not path.exists():
-        raise FileNotFoundError("学习状态文件不存在：%s" % path)
-    data = json.loads(path.read_text(encoding="utf-8-sig"))
-    return normalize_state(data)
-
-
-def save_state(path: Path, state: Dict[str, Any]) -> None:
-    state = normalize_state(state)
-    state["meta"]["updated_at"] = datetime.now().isoformat(timespec="seconds")
-    state["mastery"]["updated_at"] = state["meta"]["updated_at"]
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
-
-
-# ---------------------------------------------------------------------------
-# 掌握度计算
 # ---------------------------------------------------------------------------
 
 
@@ -325,7 +237,9 @@ def record_result(
     concept["history"] = history[-20:]
     concepts[name] = concept
 
-    if complete_unit and result == "pass" and concept.get("advance_ready"):
+    required = state.get("requirements", {}).get(str(unit), [])
+    if (complete_unit and result == "pass" and concept.get("advance_ready")
+            and all(concepts.get(c, {}).get("advance_ready") for c in required)):
         _mark_unit_complete(state, unit or name, unit_title or name, concept, errors)
 
     action = recommend(state)

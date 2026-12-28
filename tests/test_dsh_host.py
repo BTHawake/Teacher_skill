@@ -94,7 +94,7 @@ class DshHostTests(unittest.TestCase):
         self.assertEqual(result["link"], "/index.html")
         self.assertNotIn("suggested_port", result)
 
-    def test_falls_back_to_free_port_and_reports_install(self):
+    def test_falls_back_without_claiming_plugin_absent(self):
         with mock.patch.object(dsh_host, "_json_get", return_value=None):
             with mock.patch.object(dsh_host, "_http_ok", return_value=False):
                 with mock.patch.object(dsh_host, "_free_port", return_value=18765):
@@ -102,22 +102,17 @@ class DshHostTests(unittest.TestCase):
         self.assertEqual(result["mode"], "course-server")
         self.assertEqual(result["suggested_port"], 18765)
         self.assertIn("--port 18765", result["start_command"])
-        self.assertTrue(result["install_required"])
-        self.assertIn("dsh-Teacher-skill", result["install"]["repo"])
+        self.assertFalse(result["install_required"])
 
-    def test_reports_missing_plugin_when_dsh_is_reachable(self):
+    def test_reachable_root_alone_does_not_prove_absence(self):
         with mock.patch.object(dsh_host, "_json_get", return_value=None):
             with mock.patch.object(dsh_host, "_http_ok", return_value=True):
                 with mock.patch.object(dsh_host, "_free_port", return_value=18765):
                     result = dsh_host.detect("计算机组成原理", "TeacherSkillEditor", "http://127.0.0.1:3080")
-        self.assertEqual(result["mode"], "dsh-plugin-missing")
-        self.assertEqual(result["api_path"], "/teacher/api/answers")
-        self.assertTrue(result["install_required"])
-        self.assertTrue(result["temporary"])
-        self.assertEqual(result["recommended"], "install-plugin")
-        self.assertIn("8765 只是临时回退", result["chat_hint"])
+        self.assertEqual(result["mode"], "dsh-unconfirmed")
+        self.assertFalse(result["install_required"])
+        self.assertFalse(result["share_ready"])
         self.assertEqual(result["fallback"]["mode"], "course-server")
-        self.assertTrue(result["fallback"]["temporary"])
 
 
 if __name__ == "__main__":

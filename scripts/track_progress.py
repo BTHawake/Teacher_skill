@@ -22,6 +22,12 @@ track_progress.py - 追踪学习进度
   --file            进度文件路径（默认：.learning_progress.json）
 """
 
+from pathlib import Path
+if __package__:
+    from . import state_store
+else:
+    import state_store
+
 import argparse
 import json
 import os
@@ -42,8 +48,13 @@ def load_progress(filepath: str) -> dict:
 
 def save_progress(progress: dict, filepath: str):
     """保存进度文件。"""
-    with open(filepath, "w", encoding="utf-8") as f:
-        json.dump(progress, f, indent=2, ensure_ascii=False)
+    path = Path(filepath)
+    with state_store.lock(path.parent):
+        current = state_store.read(path) if path.exists() else {}
+        if "mastery" in current or current.get("revision", 0) != progress.get("revision", 0):
+            raise ValueError("请重新加载旧版进度，不能覆盖课程学情")
+        progress["revision"] = progress.get("revision", 0) + 1
+        state_store.atomic(path, state_store.dumps(progress))
 
 
 def get_current_session(progress: dict) -> dict:
