@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shlex
 import socket
 import sys
 from pathlib import Path
@@ -22,6 +23,13 @@ from typing import Any, Dict, List
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urljoin, urlparse
 from urllib.request import Request, urlopen
+
+if __package__:
+    from . import dsh_register
+    from .course_paths import DEFAULT_OUTPUT_DIR, course_key, safe_component
+else:
+    import dsh_register
+    from course_paths import DEFAULT_OUTPUT_DIR, course_key, safe_component
 
 PLUGIN_NAME = "dsh-teacher-skill"
 DEFAULT_DSH_URLS = ("http://127.0.0.1:3080",)
@@ -140,11 +148,22 @@ def _install_info() -> Dict[str, Any]:
     }
 
 
-def _server_result(course: str, workspace: str, server_url: str, encoded_course: str, public_base: str) -> Dict[str, Any]:
-    link = "/%s/index.html" % encoded_course
+def _command(script: str, *args: str) -> str:
+    """Use the installed script while keeping data paths anchored to the course workspace."""
+    parts = ["python", str(Path(__file__).resolve().with_name(script)), *args]
+    if os.name == "nt":  # PowerShell
+        return " ".join(part if part.isascii() and part.replace("-", "").isalnum()
+                        else "'" + part.replace("'", "''") + "'" for part in parts)
+    return shlex.join(parts)
+
+
+def _server_result(course: str, workspace: str, server_url: str, course_dir: Path) -> Dict[str, Any]:
+    link = "/index.html"
+    expected = course_key(course_dir)
     for base in _candidate_server_urls(server_url):
         health = _json_get(urljoin(base + "/", "api/health"))
-        if health and health.get("ok"):
+        if (health and health.get("ok") and health.get("service") == "teacher.skill"
+                and health.get("course_key") == expected):
             result = {
                 "mode": "course-server",
                 "reason": "A teacher.skill course server is already running.",
@@ -159,14 +178,14 @@ def _server_result(course: str, workspace: str, server_url: str, encoded_course:
                 "temporary": False,
                 "recommended": "course-server",
             }
-            result.update(_link_meta(link, public_base))
+            result.update(_link_meta(link, ""))
             return result
 
     port = _free_port()
     base = "http://127.0.0.1:%d" % port
     result = {
         "mode": "course-server",
-        "reason": "No running course server found; start a local server on a free port.",
+        "reason": "No matching course server found; start a local server on a free port.",
         "server_url": base,
         "workspace": workspace,
         "course": course,
@@ -174,23 +193,24 @@ def _server_result(course: str, workspace: str, server_url: str, encoded_course:
         "link": link,
         "local_url": base + link,
         "suggested_port": port,
-        "start_command": (
-            'python scripts/course_server.py --course "%s" --port %d'
-            % (course, port)
-        ),
+        "start_command": _command("course_server.py", "--course", course,
+                                  "--output-dir", str(course_dir.parent), "--port", str(port)),
         "plugin": None,
         "install_required": True,
         "temporary": False,
         "recommended": "course-server",
         "install": _install_info(),
     }
-    result.update(_link_meta(link, public_base))
+    result.update(_link_meta(link, ""))
     return result
 
 
-def detect(course: str, workspace: str, dsh_url: str = "", server_url: str = "", public_base: str = "") -> Dict[str, Any]:
+def detect(course: str, workspace: str, dsh_url: str = "", server_url: str = "", public_base: str = "",
+           workspace_root: Path | None = None) -> Dict[str, Any]:
     workspace = _safe_name(workspace)
-    course = _safe_name(course)
+    course = safe_component(course)
+    root = (workspace_root or Path.cwd()).resolve()
+    course_dir = root / DEFAULT_OUTPUT_DIR / course
     public_base = _public_base(public_base)
     encoded_workspace = quote(workspace, safe="")
     encoded_course = quote(course, safe="")
@@ -221,10 +241,8 @@ def detect(course: str, workspace: str, dsh_url: str = "", server_url: str = "",
                     "register_required": True,
                     "temporary": False,
                     "recommended": "register-workspace",
-                    "register_command": (
-                        'python scripts/dsh_register.py --workspace-root "$PWD" --workspace "%s"'
-                        % workspace
-                    ),
+                    "register_command": _command("dsh_register.py", "--workspace-root",
+                                                 str(root), "--workspace", workspace),
                     "chat_hint": "插件已安装，但当前 workspace 还没注册；先运行 dsh_register.py，再生成链接。",
                 }
                 result.update(_link_meta(relative_link, public_base))
@@ -247,7 +265,7 @@ def detect(course: str, workspace: str, dsh_url: str = "", server_url: str = "",
             result.update(_link_meta(relative_link, public_base))
             return result
 
-    server = _server_result(course, workspace, server_url, encoded_course, public_base)
+    server = _server_result(course, workspace, server_url, course_dir)
     dsh_base = next((base for base in dsh_bases if _http_ok(base + "/")), "")
     if dsh_base:
         result = {
@@ -276,21 +294,33 @@ def main(argv: List[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Detect the best host for a teacher.skill course deck.")
     parser.add_argument("--course", required=True, help="课程名")
     parser.add_argument("--workspace", default="", help="工作区目录名（默认取 workspace-root 的目录名）")
-    parser.add_argument("--workspace-root", default="", help="课程工作区根目录（默认 pwd）；AI 自己判断")
+    parser.add_argument("--workspace-root", default="", help="课程工作区根目录（默认当前工作目录）")
     parser.add_argument("--dsh-url", default="", help="DSH Web 地址（默认探测 127.0.0.1:3080）")
     parser.add_argument("--server-url", default="", help="已有 course_server 地址")
     parser.add_argument("--public-base", default="", help="用户访问 DSH 的公网根地址，如 https://host/dsh；不填则 share_link 为空，需确认根路径")
     parser.add_argument("--json", action="store_true", help="输出 JSON")
     args = parser.parse_args(argv)
 
-    workspace_root = Path(args.workspace_root or Path.cwd()).expanduser()
+    workspace_root = Path(args.workspace_root or Path.cwd()).expanduser().resolve()
     if not workspace_root.exists() or not workspace_root.is_dir():
         result = {"ok": False, "mode": "invalid-workspace", "error": "workspace root 不存在：%s" % workspace_root}
         print(json.dumps(result, ensure_ascii=False, indent=2) if args.json else "ERROR: %s" % result["error"])
         return 2
     workspace = args.workspace or workspace_root.name
     public_base = args.public_base or os.environ.get("DSH_WEB_PUBLIC_URL") or os.environ.get("DSH_PUBLIC_URL") or ""
-    result = detect(args.course, workspace, args.dsh_url, args.server_url, public_base)
+    result = detect(args.course, workspace, args.dsh_url, args.server_url, public_base, workspace_root)
+    if result["mode"] in ("dsh-plugin", "dsh-plugin-register-required"):
+        try:
+            registry = dsh_register.load(dsh_register.registry_path())
+            registered = dsh_register.binding_matches(registry, result["workspace"], workspace_root)
+        except (OSError, ValueError) as exc:
+            failure = {"ok": False, "mode": "workspace-conflict", "error": str(exc),
+                       "workspace_root": str(workspace_root)}
+            print(json.dumps(failure, ensure_ascii=False) if args.json else "ERROR: %s" % exc)
+            return 2
+        result["local_binding_verified"] = registered
+    result["workspace_root"] = str(workspace_root)
+    result["course_dir"] = str(workspace_root / DEFAULT_OUTPUT_DIR / safe_component(args.course))
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     else:

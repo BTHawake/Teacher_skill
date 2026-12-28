@@ -8,7 +8,7 @@ teacher-skill 学习状态持久化管理 (v3.0)
   --new <name>           创建新的学习会话（初始化状态）
 
 掌握度的记录/决策由 scripts/mastery.py 负责；本脚本保留为兼容入口。
-状态文件存储在 teachers/{name}/learning-state.json
+--new 只在当前工作目录的 teachers/{name}/learning-state.json 新建，不改写已有状态。
 """
 
 import argparse
@@ -17,7 +17,10 @@ import os
 import sys
 from datetime import datetime
 
-STATE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "teachers")
+if __package__:
+    from .course_paths import TEACHERS_DIR, local_path, safe_component
+else:
+    from course_paths import TEACHERS_DIR, local_path, safe_component
 
 
 def default_state(name="default"):
@@ -75,11 +78,11 @@ def load_state(path):
         return json.load(f)
 
 
-def save_state(path, state):
+def save_state(path, state, *, create=False):
     """保存学习状态到文件，自动创建父目录。"""
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     state["meta"]["updated_at"] = datetime.now().isoformat()
-    with open(path, "w", encoding="utf-8") as f:
+    with open(path, "x" if create else "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False, indent=2)
     print(json.dumps({"status": "saved", "path": path}))
 
@@ -216,8 +219,16 @@ def main():
 
     if args.new:
         state = default_state(args.new)
-        path = os.path.join(STATE_DIR, args.new, "learning-state.json")
-        save_state(path, state)
+        folder = safe_component(args.new, fallback="")
+        if not folder:
+            parser.error("课程名称不能为空")
+        try:
+            path = str(local_path(TEACHERS_DIR, folder, "learning-state.json"))
+            save_state(path, state, create=True)
+        except FileExistsError:
+            parser.error("学习记录已存在，请用 --load 续学：" + path)
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
         print_summary(state)
 
     elif args.save:

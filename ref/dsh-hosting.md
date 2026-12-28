@@ -17,9 +17,11 @@ version: 4.1.0
 
 ## 1. 先探测，再决定
 
+本页 `$PWD` 始终代表开始教学时的当前目录。用实际技能目录下脚本的绝对路径执行，保留工作目录。`TeacherSkillEditor` 是示例名，必须替换为本次工作区名。即使 DSH 不可用，仍保留本地 `讲义/<课程>/` 和 `teachers/`，不得另建同级工作区。
+
 ```bash
 python scripts/dsh_host.py --course "计算机组成原理" \
-  --workspace "TeacherSkillEditor" --json
+  --workspace-root "$PWD" --json
 ```
 
 输出里的 `mode` 就是决策：
@@ -91,9 +93,9 @@ dsh plugin --profile web add "link:$PWD"
   → /teacher/<workspace>/<course>/index.html
 ```
 
-### 注册 workspace（AI 自己判断）
+### 注册当前工作目录
 
-AI 用 `pwd` 决定 workspace root，然后写注册表：
+仅在允许启用 DSH 发布时，核对实际根目录再登记。`workspace-conflict` 说明本机映射不一致或注册表损坏。此时保留原件、暂停发布。若 `local_binding_verified` 为假或插件使用其他配置，应核验实际服务端的根目录。确认前只交付当前目录里的本地课件。
 
 ```bash
 python scripts/dsh_register.py --workspace-root "$PWD" --workspace "<workspace>"
@@ -227,13 +229,13 @@ python scripts/lesson_html.py build ... --server-url "http://127.0.0.1:8765"
 
 ## 5. 决策规则
 
-1. 探测到 `dsh-plugin` → 直接用，不再起 8765
+1. 探测到 `dsh-plugin` → 核对工作区绑定与页面后再发链接
 2. 在 DSH 上但没插件：
    - 用户长期用 DSH → 建议安装；说明需要重启一次
    - 用户拒绝/不能重启 → 回退 `course-server`
 3. 不在 DSH → `course-server` 或静态导出
-4. 已有 `course-server` 在跑 → 复用，不重复启动
-5. 用户只说“打开/发我” → 不要回文件路径，先探测再发链接
+4. 只复用健康检查中 `course_key` 匹配当前课程目录的 `course-server`。旧服务缺此标识时使用新端口，保留原服务
+5. 用户只说“打开/发我” → 先探测再发可用链接，同时给出保存位置。无法验证链接时交付本地文件
 
 ### 不要做的事
 

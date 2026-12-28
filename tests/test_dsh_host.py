@@ -80,7 +80,10 @@ class DshHostTests(unittest.TestCase):
     def test_uses_running_course_server(self):
         def fake_get(url, timeout=1.0):
             if url.endswith("/api/health"):
-                return {"ok": True, "service": "teacher.skill"}
+                return {
+                    "ok": True, "service": "teacher.skill",
+                    "course_key": dsh_host.course_key(Path.cwd() / "讲义" / "计算机组成原理"),
+                }
             return None
 
         with mock.patch.object(dsh_host, "_json_get", fake_get):
@@ -88,6 +91,8 @@ class DshHostTests(unittest.TestCase):
                 result = dsh_host.detect("计算机组成原理", "TeacherSkillEditor", "http://127.0.0.1:3080")
         self.assertEqual(result["mode"], "course-server")
         self.assertIn("/api/answers", result["api_path"])
+        self.assertEqual(result["link"], "/index.html")
+        self.assertNotIn("suggested_port", result)
 
     def test_falls_back_to_free_port_and_reports_install(self):
         with mock.patch.object(dsh_host, "_json_get", return_value=None):

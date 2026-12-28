@@ -32,7 +32,12 @@ from pathlib import Path
 from typing import Any, Dict, Optional, Sequence
 from urllib.parse import urlparse
 
-from lesson_html import DEFAULT_OUTPUT_DIR, VERSION, safe_component
+if __package__:
+    from .lesson_html import VERSION
+    from .course_paths import DEFAULT_OUTPUT_DIR, course_key, local_path, safe_component
+else:
+    from lesson_html import VERSION
+    from course_paths import DEFAULT_OUTPUT_DIR, course_key, local_path, safe_component
 
 MAX_BODY = 1_000_000
 
@@ -138,7 +143,10 @@ class CourseHandler(SimpleHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         path = urlparse(self.path).path
         if path == "/api/health":
-            self._send_json(200, {"ok": True, "service": "teacher.skill", "version": VERSION})
+            self._send_json(200, {
+                "ok": True, "service": "teacher.skill", "version": VERSION,
+                "course_key": course_key(self.answer_dir.parent),
+            })
             return
         if path == "/api/answers/latest":
             latest = self.answer_dir / "latest.json"
@@ -172,7 +180,14 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = _build_parser().parse_args(argv)
-    course_dir = Path(args.output_dir) / safe_component(args.course_dir or args.course)
+    folder = safe_component(args.course_dir or args.course)
+    course_dir = Path(args.output_dir).absolute() / folder
+    if course_dir.parent == Path.cwd() / DEFAULT_OUTPUT_DIR:
+        try:
+            local_path(DEFAULT_OUTPUT_DIR, folder, "answers")
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
     if not course_dir.exists():
         print(
             "[error] 课程目录不存在：%s\n先生成至少一个单元课件再启动服务。" % course_dir,

@@ -1,5 +1,7 @@
 > **Teaching quality preview** based on v4.3.3. Read the [trial notes in Chinese](试用说明.md) and open the [interactive lesson](examples/deep-lesson.html) locally. The upstream instructions below describe the original release.
 
+Lessons and answers default to `讲义/<course>/` in your current working directory. State and profiles go in `teachers/` there. Old courses stay in place. See the [refactor plan in Chinese](docs/Teacher_skill-改造基线.md).
+
 # Teacher.skill
 
 > A good teacher isn't someone who gives you answers — it's someone who helps you find them.

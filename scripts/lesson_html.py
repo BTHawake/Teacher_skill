@@ -42,12 +42,13 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 if __package__:
     from . import classroom
+    from .course_paths import DEFAULT_OUTPUT_DIR, TEACHERS_DIR, local_path, safe_component
 else:
     import classroom
+    from course_paths import DEFAULT_OUTPUT_DIR, TEACHERS_DIR, local_path, safe_component
 
 VERSION = "4.3.3"
-DEFAULT_OUTPUT_DIR = "讲义"
-DEFAULT_STATE_GLOB = "teachers/*/learning-state.json"
+DEFAULT_STATE_GLOB = TEACHERS_DIR + "/*/learning-state.json"
 
 CALLOUTS: Dict[str, Dict[str, str]] = {
     "definition": {"label": "定义", "icon": "§", "class": "definition"},
@@ -227,23 +228,6 @@ def as_list(value: Any) -> List[str]:
     if not text:
         return []
     return [text]
-
-
-def safe_component(name: Any, fallback: str = "course") -> str:
-    """生成安全的文件/目录名（保留中文）。"""
-    text = unicodedata.normalize("NFKC", str(name or "")).strip()
-    text = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "-", text)
-    text = re.sub(r"\s+", " ", text).strip(" .")
-    if not text:
-        text = fallback
-    reserved = {
-        "CON", "PRN", "AUX", "NUL",
-        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-    }
-    if text.upper() in reserved:
-        text = "_" + text
-    return text[:80]
 
 
 def slugify(text: Any, fallback: str = "lesson") -> str:
@@ -2787,11 +2771,12 @@ def discover_state(course: str, explicit: Optional[str]) -> Optional[Path]:
     if explicit:
         path = Path(explicit)
         return path if path.exists() else path
-    candidate = Path("teachers") / safe_component(course) / "learning-state.json"
+    candidate = local_path(TEACHERS_DIR, safe_component(course), "learning-state.json")
     if candidate.exists():
         return candidate
     for path in sorted(Path(".").glob(DEFAULT_STATE_GLOB)):
         try:
+            local_path(str(path))
             data = json.loads(_read_text(path))
         except (OSError, UnicodeError, ValueError):
             continue
@@ -3080,9 +3065,11 @@ def _build_parser() -> argparse.ArgumentParser:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
-    output_root = Path(args.output_dir)
-    state_path = discover_state(args.course, args.state)
+    output_root = Path(args.output_dir).absolute()
     try:
+        if output_root == Path.cwd() / DEFAULT_OUTPUT_DIR:
+            local_path(DEFAULT_OUTPUT_DIR, safe_component(args.course_dir or args.course))
+        state_path = discover_state(args.course, args.state)
         if args.command == "build":
             result = build_lesson(
                 args.course,
@@ -3118,7 +3105,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 args.course, output_root, state_path, args.course_dir, args.quiet
             )
             return 0
-    except (FileNotFoundError, OSError, UnicodeError) as exc:
+    except (OSError, ValueError) as exc:
         _warn(str(exc))
         return 2
     return 1

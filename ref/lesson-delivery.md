@@ -14,19 +14,37 @@
 
 主课件用稳定编号 `unit-04.md/html`，标题只放 frontmatter。源文件直接写进 `讲义/<course>/`；**build 默认不复制源文件**，只有显式 `--copy-source` 才复制。
 
+### 固定当前工作目录
+
+以开始教学时的当前目录为准。先记录 `pwd` 或 `Get-Location`，调用工具时保持该目录。安装目录只用于读取脚本与模板。无论当前路径是否包含 `Teacher_skill`、`.dsh/skills`、空格或中文，都不创建同级工作区。只有用户明确指定其他输出位置时才覆盖默认值。
+
+示例中 `scripts/` 代表已加载技能下的脚本目录，`讲义/` 和 `teachers/` 始终相对上课目录。下面以项目级 DSH 安装和已有讲稿为例。若在仓库根目录上课，改用 `$SkillRoot = $CourseRoot`。其他安装方式用实际加载路径。外部讲稿需留档时给 build 加 `--copy-source`。
+
+```powershell
+$CourseRoot = (Get-Location).Path
+$SkillRoot = (Resolve-Path -LiteralPath '.\.dsh\skills\teacher').Path
+$Course = '计算机组成原理'
+$Source = Join-Path $CourseRoot "讲义\$Course\unit-04.md"
+$State = Join-Path $CourseRoot "teachers\$Course\learning-state.json"
+python "$SkillRoot\scripts\lesson_html.py" build --course "$Course" --file "$Source" --output-dir "$CourseRoot\讲义" --state "$State"
+```
+
+首次开课在此目录执行 `learning_state.py --new "<课程>"`，已有状态用 `--load`。注册、构建、服务、验证与批改应指向同一根。旧课仍在旧目录，禁止自行搬迁。登记失败不影响本地生成。没有目录写权限时说明具体路径，不自行换位置。
+
 ### 第一步：探测宿主，不要默认开 8765
 
 ```bash
 python scripts/dsh_host.py --course "计算机组成原理" \
-  --workspace "TeacherSkillEditor" --json
+  --workspace-root "$PWD" --json
 ```
 
 按 `mode` 决策：
 
 | mode | 做法 | 发给用户 |
 |------|------|----------|
-| `dsh-plugin` | 用 `/teacher/` 同源挂载 | DSH 聊天只发 `share_link`；没有就先问 PublicBase |
-| `dsh-plugin-register-required` | 插件已装但 workspace 没注册 | 先 `dsh_register.py`，再 build |
+| `workspace-conflict` | 不覆盖注册、不换根 | 交付本地文件，报告冲突 |
+| `dsh-plugin` | 核对映射后用 `/teacher/` 同源挂载 | DSH 聊天只发 `share_link`；没有就先问 PublicBase |
+| `dsh-plugin-register-required` | 插件已装但 workspace 没注册 | 允许登记后运行 `dsh_register.py`，再 build |
 | `dsh-plugin-missing` | DSH 可达但插件没挂；**先提醒安装**，不静默回退 | 说明 8765 只是临时方案；等用户确认 |
 | `course-server`（已有） | 复用现有服务 | 现有 `http://...` 链接（临时模式） |
 | `course-server`（需启动） | 启动课程服务 | `http://127.0.0.1:<port>/...`（临时模式） |
@@ -45,7 +63,7 @@ python scripts/dsh_host.py --course "计算机组成原理" \
 python scripts/dsh_register.py --workspace-root "$PWD" --workspace "<workspace>"
 ```
 
-这是 AI 自己判断 workspace 后的动作；插件只服务注册过的根。旧版插件没有 `workspaces` 字段时，按 legacy `workspaceRoot` 继续用。
+只有要启用 DSH 发布且允许登记时才注册当前目录。`<workspace>` 取本次探测返回的名称，另选别名时发布和构建必须一致。`workspace-conflict` 时不得重绑或改输出位置。`local_binding_verified` 为假或旧插件只提供 `workspaceRoot` 时应额外核对实际指向，核对不了先交付本地文件。
 
 **优先级**：DSH 插件 > 已有课程服务 > 新开端口。远程 DSH 首选插件，避免 8765 转发。
 
@@ -75,7 +93,7 @@ python scripts/lesson_html.py build --course "计算机组成原理" \
   --file "讲义/计算机组成原理/unit-04.md" \
   --state "teachers/计算机组成原理/learning-state.json" \
   --api-path "/teacher/api/answers" \
-  --workspace "TeacherSkillEditor"
+  --workspace "$(basename "$PWD")"
 ```
 
 发链接：
@@ -102,12 +120,12 @@ python scripts/lesson_html.py build --course "计算机组成原理" \
 
 不要“生成完就把链接发出去”。每次都要：
 
-1. 先用 `pwd` 确认当前是课程工作区；路径含 `Teacher_skill` 或 `.dsh/skills` 时不要在这里生成
+1. 先用 `pwd` 对照开始教学时的工作目录。以下命令中 `$PWD` 必须仍是这一目录
 2. 先跑 `dsh_host.py --json`：
-   - `dsh-plugin` → 继续
-   - `dsh-plugin-register-required` → 先 `dsh_register.py --workspace-root "$PWD" --workspace "<workspace>"`
+   - `dsh-plugin` → 核对工作区指向后继续。`workspace-conflict` 时保留原映射、停止发链接
+   - `dsh-plugin-register-required` → 确认允许登记后运行 `dsh_register.py --workspace-root "$PWD" --workspace "<workspace>"`
    - `dsh-plugin-missing` → 先提醒安装，不静默用 8765
-3. 用绝对路径输出：`--output-dir "$PWD/讲义"`；build 后看它打印的 `html_path`
+3. 以当前目录的 `讲义/` 为输出根。build 后核对打印的绝对路径。独立服务只复用匹配当前课程目录的实例
 4. 验文件 + 验 HTTP：
 
 ```bash
@@ -117,6 +135,6 @@ python scripts/verify_page.py \
 ```
 
 5. 只有输出 `RESULT: PASS` 才发链接；`FAIL` 时先修路径/服务，不要发坏链接
-6. 有浏览器工具时，再打开一次并截图确认不是空白页
+6. 有浏览器工具时，再打开一次并截图确认不是空白页。交付时附上实际输出位置。不要为验收自行升级工具
 
 独立 8765 模式把 `--url` 换成 `http://127.0.0.1:8765/...`。
