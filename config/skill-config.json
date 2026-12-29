@@ -1,5 +1,5 @@
 {
-  "version": "5.0.0",
+  "version": "5.1.0",
   "name": "teacher-skills",
   "description": "AI老师Skill - HTML 主课堂：分步课件、答题卡提交、自适应补讲/练习/复习",
   "author": "teacher-skills",
@@ -257,7 +257,19 @@
     "html_first": "v4.0：HTML 主课堂；聊天只做诊断/答疑/批改/决策",
     "specializations": [
       "408"
-    ]
+    ],
+    "task_profiles": [
+      "recall",
+      "reason",
+      "procedure",
+      "evidence",
+      "language",
+      "create",
+      "decision",
+      "general"
+    ],
+    "exam_default": false,
+    "profile_command": "python scripts/teacher.py plan --subject \"{subject}\" --task \"{task}\""
   },
   "dsh_host": {
     "probe_script": "scripts/dsh_host.py",

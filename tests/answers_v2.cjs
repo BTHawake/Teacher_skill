@@ -48,7 +48,8 @@ function setup({disabled=false,protocol='http:',store=new Map(),transport}={}){
   await ui['.quiz-submit'].onclick();
   assert.deepEqual(sent[0],sent[1]);assert.equal(sent[0].answers[0].solution_seen_before_submit,false);
   assert.equal(sent[0].answers[1].hint_used_before_submit,true);
-  assert.match(ui['.quiz-status'].textContent,/回执/);
+  assert.match(ui['.quiz-status'].textContent,/已交卷/);
+  assert(!ui['.quiz-status'].textContent.includes(sent[0].submission_id));
   ui['.retry'].onclick();parts[1].field.value='修改';
   await ui['.quiz-copy'].onclick();
   const modified=JSON.parse(ui['.quiz-submission'].value);

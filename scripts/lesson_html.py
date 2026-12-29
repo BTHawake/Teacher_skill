@@ -101,7 +101,7 @@ LIST_RE = re.compile(r"^(\s*)([-*+]|\d+\.)\s+(.*)$")
 HEADING_RE = re.compile(r"^(#{1,4})\s+(.*)$")
 FENCE_RE = re.compile(r"^\s*(```+|~~~+)\s*([A-Za-z0-9_+\-]*)\s*$")
 CALLOUT_RE = re.compile(r"^\s*:::\s*([A-Za-z][A-Za-z0-9_\-]*)(?:\s+(.*))?\s*$")
-TABLE_SEP_RE = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$")
+TABLE_SEP_RE = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$")
 HR_RE = re.compile(r"^\s*(?:-{3,}|\*{3,}|_{3,})\s*$")
 FM_KEY_RE = re.compile(r"^([A-Za-z0-9_\-\u4e00-\u9fff]+)\s*:\s*(.*)$")
 
@@ -426,7 +426,7 @@ class MarkdownRenderer:
                     code_lines.append(lines[j])
                     j += 1
                 code = "\n".join(code_lines)
-                if lang.lower() in ("predict", "walkthrough"):
+                if lang.lower() in classroom.BLOCKS:
                     try:
                         out.append(classroom.render_block(lang.lower(), code))
                     except (ValueError, TypeError) as exc:
@@ -790,6 +790,9 @@ class MarkdownRenderer:
     def _render_table(self, lines: Sequence[str], start: int) -> Tuple[str, int]:
         header = _split_table_row(lines[start])
         sep = _split_table_row(lines[start + 1])
+        if len(header) != len(sep):
+            raise ValueError("表格列数不符，正文第 %d 行表头 %d 列、分隔行 %d 列" %
+                             (start + 1, len(header), len(sep)))
         aligns: List[str] = []
         for cell in sep:
             cell = cell.strip()
@@ -902,7 +905,7 @@ def _split_table_row(line: str) -> List[str]:
         value = value[1:]
     if value.endswith("|"):
         value = value[:-1]
-    return [part.strip() for part in value.split("|")]
+    return [part.strip().replace(r"\|", "|") for part in re.split(r"(?<!\\)\|", value)]
 
 
 # ---------------------------------------------------------------------------
@@ -1741,6 +1744,7 @@ def render_quiz_card(
     sheet = meta.get('_sheet')
     if sheet:
         questions = sheet['parts']
+        labels = assessment.labels_for(questions)
     elif any('parts' in q for q in questions if isinstance(q, dict)):
         questions = assessment.flatten(questions)
     blocks: List[str] = []
@@ -1779,7 +1783,7 @@ def render_quiz_card(
         else:
             body = (
                 '<textarea class="quiz-text" data-qid="%s" '
-                'aria-label="作答" placeholder="写下判断和关键理由…"></textarea>'
+                'aria-label="作答" placeholder="在这里写下你的回答…"></textarea>'
                 % _escape(qid)
             )
         hint = str(question.get("hint") or "").strip()
@@ -1789,7 +1793,7 @@ def render_quiz_card(
         explanation = str(question.get("explanation") or "").strip()
         answer_parts: List[str] = []
         if answer not in (None, ""):
-            answer_parts.append("<p><strong>答案：</strong>%s</p>" % _inline(str(answer)))
+            answer_parts.append("<p><strong>参考答案</strong>　%s</p>" % _inline(str(answer)))
         if explanation:
             answer_parts.append("<p>%s</p>" % _inline(explanation))
         answer_html = ""
@@ -1804,7 +1808,7 @@ def render_quiz_card(
                 answer_html = answer_html.replace('class="quiz-answer"', 'class="quiz-answer" hidden')
                 body = body.replace('给我一点提示', '看提示（本问计为辅助）')
             elif qtype == 'text':
-                body += '<small>自查 · 判断有依据吗？说明了条件改变的影响吗？</small>'
+                body += '<small>自查 · 逐项对照任务要求，还有哪一处没写清楚？</small>'
         blocks.append(
             '<div class="quiz-question" data-qid="%s" data-qtype="%s">'
             '<div class="quiz-q-title">第 %d 题</div>'
@@ -1814,9 +1818,7 @@ def render_quiz_card(
 
         if sheet:
             feedback = {k: question.get(k) for k in ('answer','feedback','explanation')}
-            label = '第 %d 题' % question['number']
-            if question['part_id'] != 'main':
-                label += ' · ' + _escape(question['part_id'])
+            label = labels[qid]
             blocks[-1] = blocks[-1].replace('第 %d 题' % idx, label + ' <span class="aid-status"></span>', 1)
             blocks[-1] = blocks[-1].replace('data-qtype=', 'data-feedback="%s" data-qtype=' %
                 _escape(json.dumps(feedback, ensure_ascii=False)), 1)
@@ -1899,7 +1901,7 @@ def _render_deck(content_html: str) -> Tuple[str, List[str]]:
     intro = [
         '<section class="deck-step active" id="step-1" data-step="0" aria-hidden="false">',
         '<div class="step-kicker">开始</div>',
-        "<p>本单元共 %d 个步骤。建议按顺序阅读；有疑问随时在聊天里问，做完练习再提交答案。</p>"
+        "<p>本单元共 %d 个步骤。先试一试，遇到疑问可以回到对话提问。最后用答题卡提交。</p>"
         % content_total,
     ]
     if preamble:
@@ -2167,7 +2169,9 @@ __ASK__
         "__VERSION__": VERSION,
         "__TITLE__": html.escape(title),
         "__COURSE__": html.escape(course),
-        "__CSS__": COMMON_CSS + QUIZ_CSS + VIVID_CSS + classroom.CSS,
+        "__CSS__": COMMON_CSS + QUIZ_CSS + VIVID_CSS + classroom.CSS + (
+            (classroom.UI/'experiment.css').read_text(encoding='utf-8')
+            if any(tag in content_html for tag in ('class="experiment"', 'class="gantt"')) else ''),
         "__ASK__": classroom.ASK,
         "__CHAT__": "" if standalone else '<a class="btn back-to-chat" id="back-to-chat" href="#" hidden>← 返回对话</a>',
         "__BODY_CLASS__": body_class,
@@ -2183,7 +2187,8 @@ __ASK__
         "__PREV__": prev_html,
         "__NEXT__": next_html,
         "__GENERATED__": date.today().isoformat(),
-        "__JS__": LESSON_JS + (ANSWER_JS if meta.get('_sheet') else QUIZ_JS) + DECK_JS + VIVID_JS + classroom.JS,
+        "__JS__": LESSON_JS + (ANSWER_JS if meta.get('_sheet') else QUIZ_JS) + DECK_JS + VIVID_JS + classroom.JS + (
+            (classroom.UI/'experiment.js').read_text(encoding='utf-8') if 'class="experiment"' in content_html else ''),
     }
     page = re.sub(r"__[A-Z][A-Z_]*?__", lambda m: replacements.get(m[0], m[0]), page)
     return re.sub(r"(?m)^ +$", "", page)

@@ -1,0 +1,18 @@
+{
+  "example_id": "teacher-51-writing",
+  "teaching": {
+    "subject": "写作",
+    "task": "create",
+    "level": "beginner"
+  },
+  "units": [
+    {
+      "id": "U1",
+      "title": "让第一次来的人也能找到教室",
+      "goal": "为陌生读者改写指引，用实际可见的地标检查每一步。",
+      "required_concepts": [
+        "面向读者修改"
+      ]
+    }
+  ]
+}

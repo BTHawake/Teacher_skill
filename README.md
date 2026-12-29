@@ -1,44 +1,51 @@
-# Teacher Skill 5.0.0
+# Teacher Skill 5.1.0
 
-用本地 Markdown 讲稿生成单文件 HTML 课堂。学生先预测、再推演、分问作答。老师按证据批改，首页给出一个可执行的下一步。课程数据保存在上课时打开的工作目录。
+你可以让老师教数学、读材料、练表达或改作品。先选学习者要完成的任务，再决定怎样示范和评价。课件是可交互的单文件 HTML，答疑与判读留在对话中。Python 3.9+ 标准库负责发布、交卷、记录与下一步，宿主模型或老师负责内容和开放题评价。
 
-[使用手册](docs/使用手册.md) · [改造基线](docs/Teacher_skill-改造基线.md) · [更新日志](CHANGELOG.md) · [验收报告](docs/验收报告.md) · [English](README_EN.md)
+[使用手册](docs/使用手册.md) · [至 v5.2.0 的开发基线](docs/Teacher_skill-v5.2.0-开发基线.md) · [验收记录](docs/验收记录-v5.1.0.md) · [变更](CHANGELOG.md) · [English](README_EN.md)
 
-## 三种开始方式
+## 先试一课
 
-- **看样课**　交付包中的 `离线试课/index.html` 可以直接打开。U1 有四节课，路线共 17 个示例单元。页面支持预测、分步推演、复制问题和导出答卷。打包静态样例用于试读，正式记录请在自己的工作目录重新生成。
-- **体验本机交卷**　在希望保存试课的空目录执行下面的命令。把示例安装路径换成解压后的项目目录。启动后打开打印的本机链接。服务监听本机，答卷不会自动发到聊天。
-- **作为技能使用**　把包含 `SKILL.md` 的完整项目目录作为宿主的 `teacher` 技能加载。首次只需读入口。旧安装方式见[原项目说明](README-v4.md#安装)。从原远程重新下载可能得到旧版，以 `teacher.py --version` 为准。
+解压整个交付包，打开同级的 `离线试课/index.html`。静态样课能试答、看提示、导出，无法把进度写回你自己的工作区。要保留正式记录，加载包含 SKILL.md 的完整 Teacher_skill 目录，或在自己的空目录运行下面的命令。不要把整个交付包当作技能安装。
 
 ```powershell
-$Skill = 'D:\工具\Teacher_skill'
-python "$Skill\scripts\demo.py"
+$S = 'D:\工具\Teacher_skill'
+python "$S\scripts\teacher.py" --version
+python "$S\scripts\teacher.py" plan --subject 语文 --task create --level beginner
+python "$S\scripts\demo.py" --subject reading
 ```
 
-macOS 或 Linux 运行 `python3 /实际安装路径/Teacher_skill/scripts/demo.py`。用 `--offline` 可只构建文件，增加 `--lessons-only` 仅构建四节正课。已有同名非示例课程时，示例命令会停止。运行时只用 Python 3.9+ 标准库及现代浏览器。模型由宿主提供，开放题需要老师按评分依据判读。
+macOS 或 Linux 可用 `python3 /实际路径/Teacher_skill/scripts/demo.py --subject reading`。打开打印的本机链接。静态输出加 `--offline`，只生成正课加 `--lessons-only`。无参数从数学开始。课堂保存在当前目录的 `讲义/<课程>/`，学习状态和每版题卡、答卷与评分在 `teachers/<课程>/`。
 
-## 从哪里看结果
+| demo.py 的 --subject | 学生要做的事 | 首测后独立变式 |
+|---|---|---|
+| math | 通过方格判断周长和面积的关系 | 一边改用墙 |
+| reading | 从虚构档案判断计划有没有执行 | 两个来源存在转抄 |
+| english | 写一条清楚得体的英文请求 | 截止时间改为共同上线时间 |
+| coding | 二分找第一个不小于目标的位置 | 改为严格大于 |
+| writing | 修改给陌生读者的路线指引 | 接收者已走到中途，终点改变 |
+| decision | 按硬条件和偏好挑选场地 | 偏好改变，预算收紧 |
+| recall | 记住并区分三种自拟标记 | 只剩部分线索 |
+| scheduling | 读调度甘特图，观察六种时间片 | 改变同时入队的顺序 |
+| 408 | 保留原操作系统示例，U1 四课 | 四份变式及补讲、短练、复习 |
 
-| 需要的内容 | 位置 |
-|---|---|
-| 课程首页、讲稿和课件 | `讲义/操作系统/` |
-| 原始提交、批改与每版评分标准 | `teachers/操作系统/submissions/`、`grades/`、`sheets/` |
-| 当前学习状态 | `teachers/操作系统/learning-state.json` |
-| 新手使用、迁移、回退与 DSH | [使用手册](docs/使用手册.md) |
-| 学科插件与定制风格 | [学科协议](ref/subject-plugins.md)、[408 专项](subjects/408-teacher-SKILL.md)、[人物素材](ref/persona-intake.md) |
-| 新旧版可比的测评任务 | [三学科对照评测](examples/evaluation/tasks.md) |
+## 让老师生成新课
+
+宿主加载 `SKILL.md` 后可以直接说“教我读两份意见相反的材料。我容易把作者的推测当事实，先让我试着判断，再给新材料练习”。宿主按目标选择本课的 `--task`。示例名称只用于演示，任意学科可用自己的课程名。课件写法见 [讲稿模板](prompts/lesson_template.md)，其他学科与风格见 [学科插件](ref/subject-plugins.md)。
+
+已有 v5.0.0 课程在原工作区续用。升级前保留整课副本。早期课程先预演迁移，步骤见手册。原始基线、旧版说明和旧验收报告仅供回查。
 
 ## 开发验证
 
-在本项目根目录运行。课堂本身无需 Node 或 Playwright。
-
 ```bash
 python -m unittest discover -s tests -q
-python scripts/check_lesson.py examples/deep-lesson.md
-python scripts/verify_page.py --file examples/deep-lesson.html
+python tests/course_cycle.py
 node tests/classroom_interactions.cjs examples/deep-lesson.html
 node tests/answers_v2.cjs
+node tests/experiment.cjs
+python scripts/usage_report.py examples/evaluation/usage-synthetic.jsonl
 python tests/benchmark.py
+python scripts/gallery.py sample-gallery
 ```
 
-桌面与移动宽度回归入口为 `python tests/browser_check.py`，需要测试环境已安装 Python Playwright 和 Chromium。GitHub Actions 单独设置了浏览器测试作业。原始 v4 文档作为兼容资料保留。涉及学情写入、宿主、交卷和发布时以本版手册为准。
+最后一条命令会在尚不存在的 sample-gallery 文件夹重新生成 9 门离线示例，共 37 个 HTML 文件。浏览器回归入口为 `python tests/browser_check.py`，测试环境另需 Playwright 和 Chromium。课堂运行无需 Node 或 Playwright。

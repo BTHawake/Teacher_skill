@@ -1,0 +1,18 @@
+{
+  "example_id": "teacher-51-recall",
+  "teaching": {
+    "subject": "符号识记",
+    "task": "recall",
+    "level": "beginner"
+  },
+  "units": [
+    {
+      "id": "U1",
+      "title": "三枚库房印记，怎样不再混淆？",
+      "goal": "在没有选项时从标记提取含义，也能从用途写出标记。",
+      "required_concepts": [
+        "双向提取"
+      ]
+    }
+  ]
+}

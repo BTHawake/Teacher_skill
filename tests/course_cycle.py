@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory() as tmp:
     def post(path,body):
         req=net.Request(base+path,data=json.dumps(body).encode(),headers={'Content-Type':'application/json','Origin':base[:-1]})
         with net.urlopen(req,timeout=5) as res:return json.load(res)
-    result=sp.check_output([sys.executable,str(root/'scripts'/'demo.py')],cwd=w,encoding='utf-8')
+    result=sp.check_output([sys.executable,str(root/'scripts'/'demo.py'),'--subject','408'],cwd=w,encoding='utf-8')
     base=result.split('本机地址 ')[1].strip()
     def fetch(s):
         with net.urlopen(base+s,timeout=5) as response:

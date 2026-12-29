@@ -1,0 +1,18 @@
+{
+  "example_id": "teacher-51-reading",
+  "teaching": {
+    "subject": "历史",
+    "task": "evidence",
+    "level": "beginner"
+  },
+  "units": [
+    {
+      "id": "U1",
+      "title": "一张告示能证明图书室开门了吗？",
+      "goal": "用出处和反证限定结论，分清计划、行动与行动结果。",
+      "required_concepts": [
+        "区分计划与执行"
+      ]
+    }
+  ]
+}

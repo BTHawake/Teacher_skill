@@ -56,15 +56,20 @@ def check_questions(quiz: Dict[str, Any], errors: List[str], notes: List[str]) -
             errors.append(label + "答案和选项提交值不匹配")
 
 
-def check(raw: str) -> Tuple[List[str], List[str]]:
+def inspect_lesson(raw: str):
     errors: List[str] = []
     notes: List[str] = []
     meta, body = lesson.parse_frontmatter(raw)
     for key in ("title", "course", "unit"):
         if missing(meta.get(key)):
             errors.append("缺少 " + key)
+    if 'first_step' in meta and (not isinstance(meta['first_step'], str) or missing(meta['first_step'])):
+        errors.append('first_step 需要一句给学生的导览')
     renderer = lesson.MarkdownRenderer()
-    content, headings = renderer.render(lesson.strip_leading_h1(body))
+    try:
+        content, headings = renderer.render(lesson.strip_leading_h1(body))
+    except ValueError as exc:
+        return errors + [str(exc)], notes, meta, "", [], None
     if renderer.quiz_error:
         errors.append("quiz 解析失败：" + renderer.quiz_error)
     if 'class="quiz-error"' in content and not renderer.quiz_error:
@@ -89,15 +94,15 @@ def check(raw: str) -> Tuple[List[str], List[str]]:
             notes.append("补一个可以用新题核验的学习目标")
         if not any(h["level"] == 2 for h in headings):
             errors.append("分步课件需要 ## 标题")
-        if count != 3:
-            notes.append("正式课通常有概念、独立应用、迁移三题，目前 %d 题" % count)
-        if 'class="predict"' not in content:
-            notes.append("检查核心推理前是否有让学生预测和得到反馈的机会")
-        if not any(x in content for x in ('class="walk"', '<table>', '<figure', '<pre ')):
-            notes.append("复查最难的步骤是否需要图、表、代码或逐步推演")
+        if 'class="predict"' not in content and not meta.get("first_step"):
+            notes.append("检查开场是否有可尝试的任务，可在 first_step 写出具体动作")
         if not lesson.as_list(meta.get("sources")):
             notes.append("使用外部材料时注明出处，自拟内容标明为自拟")
-    return errors, notes
+    return errors, notes, meta, content, headings, renderer.quiz
+
+
+def check(raw: str) -> Tuple[List[str], List[str]]:
+    return inspect_lesson(raw)[:2]
 
 
 def main() -> int:

@@ -1,0 +1,18 @@
+{
+  "example_id": "teacher-51-coding",
+  "teaching": {
+    "subject": "编程",
+    "task": "procedure",
+    "level": "beginner"
+  },
+  "units": [
+    {
+      "id": "U1",
+      "title": "找到一个 4，为什么还要继续找？",
+      "goal": "在有序数组中找到第一个不小于目标值的位置，说明每次舍弃的依据。",
+      "required_concepts": [
+        "二分查找的左边界"
+      ]
+    }
+  ]
+}

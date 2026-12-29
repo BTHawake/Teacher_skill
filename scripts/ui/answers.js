@@ -44,7 +44,7 @@
       submit.textContent = state.receipt ? '已交卷' : locked ? '提交已保存的答案' : '提交答案';
     }
     $('.result').hidden = !state.receipt || !info.results;
-    if (state.receipt) status.textContent = '已交卷 · 回执 '+state.receipt+'。'+
+    if (state.receipt) status.textContent = '已交卷。'+
       (info.events && state.notified ? '已通知老师。' : '请回到对话告诉老师“答好了”。');
     else if (locked) status.textContent = '首份答案已在本页锁定，尚未确认送达。';
     store();
@@ -155,7 +155,7 @@
       state.notified=r.notified===true;
       busy=false;draw();
     } catch(e) {
-      busy=false;draw();fallback(p,'尚未确认交卷（'+e.message+'）。可重试同一份，或手动复制。');
+      busy=false;draw();fallback(p,'尚未确认交卷。可重试同一份，或手动复制。');
     }
   };
   $('.result').onclick=async()=>{
@@ -169,7 +169,7 @@
           const link=document.createElement('a');link.href=r.next.href;link.textContent=' 打开下一步 →';status.append(link);
         }
       }
-    }catch(_){status.textContent='暂时无法获取批改，请带回执回到对话。';}
+    }catch(_){status.textContent='暂时无法获取批改，请回到对话告诉老师你提交的是哪一课。';}
   };
   if(info.questions && marker>=0){
     const dialog=document.querySelector('#ask-box'), output=dialog.querySelector('[role=status]');

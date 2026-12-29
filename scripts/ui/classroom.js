@@ -12,8 +12,7 @@
       result.className = 'pick-result ' + (correct ? 'right' : 'retry');
       if(!correct) errors++;
       result.textContent = (correct ? '对了。' : '再想一步。') + button.dataset.note +
-        (correct ? ' 用自己的话说说，改变哪个条件会让答案不同？' :
-          errors>1 ? ' 换一种表示，画出前后两种状态，再试一次。' : '');
+        (!correct && errors>1 ? ' 先说说你依据的是哪条线索，再试一次。' : '');
     }));
   });
   all(document, '.walk').forEach(box => {

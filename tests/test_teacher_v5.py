@@ -72,6 +72,43 @@ class Session(unittest.TestCase):
         for p,raw in before.items():
             self.assertEqual(raw,p.read_bytes())
 
+    def test_51_missing_regrade_and_archived_sheet(self):
+        self.publish()
+        data=self.payload()
+        data['answers'][2]['value']=''
+        sid=data['submission_id']
+        ev.receive(self.c,data)
+        def lookup():
+            return self.cli('answers','--submission-id',sid)['pending'][0]
+        self.assertEqual(lookup()['parts'][2]['status'],'missing')
+        self.assertEqual(lookup()['parts'][1]['grading_status'],'pending')
+        first=self.grade(data,'partial')
+        got=lookup()
+        self.assertEqual(got['graded'],first['grade_id'])
+        self.assertEqual(got['parts'][1]['result'],'partial')
+        self.assertEqual(got['parts'][2]['result'],'missing')
+        self.assertEqual(got['parts'][2]['submission_status'],'missing')
+        self.assertTrue(all(p['status']==p['grading_status']=='graded' for p in got['parts']))
+        second=self.grade(data,'fail',replaces=first['grade_id'],reason='复核判据')
+        self.assertEqual(lookup()['graded'],second['grade_id'])
+        self.assertEqual(lookup()['parts'][1]['result'],'fail')
+        self.assertIn('需纠正',ev.feedback(self.c,data)['feedback'])
+        source=self.root/'revision.md'
+        source.write_text((EX/(LESSON+'.md')).read_text(encoding='utf-8')+'\n',encoding='utf-8')
+        self.publish(source)
+        self.assertTrue(lookup()['archived'])
+        self.assertEqual(lookup()['parts'][1]['result'],'fail')
+        self.assertEqual(self.cli('answers')['pending'],[])
+
+    def test_51_teacher_observations_cannot_promote(self):
+        self.publish()
+        data=self.payload()
+        ev.receive(self.c,data)
+        for flag in ('unknown','assisted'):
+            marks={p['id']:dict(result='pass',reason='另有帮助或表现无法观察',evidence=flag) for p in self.sheet()['parts']}
+            event,_=ev.grade(self.c,self.c.get(),data['submission_id'],marks,self.c.get()['revision'])
+            self.assertTrue(all(not p['independent'] for p in event['results'].values()))
+
     def test_R01_init_is_idempotent(self):
         self.publish()
         a=self.cli('prepare','--unit','1')
@@ -309,7 +346,9 @@ class Session(unittest.TestCase):
         self.assertEqual(post('answers',data)['submission_id'],data['submission_id'])
         self.assertEqual(post('results',data)['status'],'pending')
         self.grade(data)
-        self.assertIn('Q2/why',post('results',data)['feedback'])
+        feedback=post('results',data)['feedback']
+        self.assertIn('第 2 题 · 第 2 问',feedback)
+        self.assertNotIn('Q2/why',feedback)
         for path in ['answers/','answers/latest.json','api/answers/latest','%2e%2e/teachers/','example.md']:
             with self.assertRaises(HTTPError):
                 urlopen(base+path,timeout=3)

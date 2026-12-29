@@ -82,11 +82,83 @@ def _walk(data: Dict[str, Any]) -> str:
     )
 
 
+def _gantt(data, palette=None):
+    """Use fractional grid tracks, so only the complete axis scales on narrow screens."""
+    title = _text(data.get('title'), 'title')
+    start = data.get('start', 0)
+    steps = _items(data, 'segments', 1)
+    if len(steps) > 64 or type(start) is not int or abs(start) > 100000:
+        raise ValueError('时间轴支持 1–64 段，start 须为绝对值不超过 100000 的整数')
+    clock = start
+    palette = {} if palette is None else palette
+    tracks, cells, legend = [], [], []
+    for step in steps:
+        if not isinstance(step, dict):
+            raise ValueError('segments 每一段须为对象')
+        label = _text(step.get('label'), 'label')
+        duration = step.get('duration')
+        if type(duration) is not int or not 1 <= duration <= 10000:
+            raise ValueError('duration 需要 1–10000 的整数')
+        tone = palette.setdefault(label, (ord(label)-65) % 6 if len(label)==1 and 'A'<=label<='Z' else len(palette) % 6)
+        end = clock + duration
+        tracks.append(duration)
+        cells.append(f'<span class="band tone-{tone}"><i>{clock}</i><b>{label}</b></span>')
+        legend.append(f'<li><span class="dot tone-{tone}"></span>{label}　{clock}–{end}</li>')
+        clock = end
+    width = max(140, (clock-start)*52//min(tracks))
+    sizes = ' '.join(f'{x}fr' for x in tracks)
+    return (f'<figure class="gantt"><figcaption>{title}</figcaption>'
+            f'<div class="time-scroll" tabindex="0" role="region" aria-label="{title}，可左右滚动">'
+            f'<div class="time-track" aria-hidden="true" style="min-width:{width}px;grid-template-columns:{sizes}">'
+            + ''.join(cells) + f'<i class="end-tick">{clock}</i></div></div>'
+            + '<ul class="time-key">' + ''.join(legend) + '</ul></figure>')
+
+
+def _grid(pair):
+    if (not isinstance(pair, list) or len(pair) != 2
+            or any(type(n) is not int or not 1 <= n <= 12 for n in pair)):
+        raise ValueError('grid 需要两个 1–12 的整数，依次表示列数与行数')
+    x, y = pair
+    return (f'<div class="area-grid" role="img" aria-label="{x} 列 {y} 行，共 {x*y} 格" '
+            f'style="width:min(100%,{x*28}px);grid-template-columns:repeat({x},1fr)">'
+            + '<i></i>'*(x*y) + '</div>')
+
+
+def _experiment(data):
+    title = _text(data.get('title'), 'title')
+    cases = _items(data, 'cases')
+    if len(cases) > 24:
+        raise ValueError('cases 最多支持 24 组')
+    panels, seen, palette = [], set(), {}
+    for item in cases:
+        if not isinstance(item, dict):
+            raise ValueError('cases 每一项须为对象')
+        label = _text(item.get('label'), 'label')
+        if label in seen:
+            raise ValueError('请为每组条件设置不同的 label')
+        seen.add(label)
+        visual = _grid(item['grid']) if 'grid' in item else ''
+        if 'segments' in item:
+            visual += _gantt(dict(item, title=item.get('axis','时间')), palette)
+        result = _text(item.get('result'), 'result')
+        why = _text(item.get('why'), 'why')
+        panels.append(f'<div class="case-panel" data-label="{label}"><strong>{label}</strong>{visual}'
+                      f'<p class="case-result">{result}</p><p>{why}</p></div>')
+    return (f'<div class="experiment"><div class="lab-label">{title}</div>'
+            '<div class="case-tools" hidden><button class="btn case-prev" type="button" aria-label="上一组">←</button>'
+            f'<input aria-label="{title}" min="0" max="{len(panels)-1}" value="0" step="1" type="range">'
+            '<button class="btn case-next" type="button" aria-label="下一组">→</button></div>'
+            '<div aria-live="polite" aria-atomic="true">' + ''.join(panels) + '</div></div>')
+
+
+BLOCKS = {'predict': _predict, 'walkthrough': _walk, 'experiment': _experiment, 'gantt': _gantt}
+
+
 def render_block(kind: str, raw: str) -> str:
     data = json.loads(raw)
     if not isinstance(data, dict):
         raise ValueError("需要一个 JSON 对象")
-    return {"predict": _predict, "walkthrough": _walk}[kind](data)
+    return BLOCKS[kind](data)
 
 
 ASK = """

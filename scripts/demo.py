@@ -1,42 +1,56 @@
-"""Prepare the synthetic 408 course in the caller's workspace."""
+"""Publish a sample in the caller's workspace. No network needed in offline mode."""
 import argparse
 from pathlib import Path
+
 if __package__:
     from . import teacher
+    from .state_store import Course, read
 else:
     import teacher
+    from state_store import Course, read
 
-EXAMPLES = Path(__file__).resolve().parents[1]/'examples'/'408'
+BASE = Path(__file__).resolve().parents[1]/'examples'
+EXAMPLES = BASE/'408'
+SAMPLES = dict(math='方格里的数学', reading='档案与判断', english='英语沟通', coding='算法与边界',
+               writing='实用写作', decision='活动策划', recall='标记与记忆', scheduling='调度实验室')
+SAMPLES['408'] = '操作系统'
 
 
-def build(root, mode='offline', full=True):
+def build(root, mode='offline', full=True, subject='408'):
+    """Retain the v5 build() API for downstream callers. CLI starts with math."""
+    folder = EXAMPLES if subject == '408' else BASE/'subjects'/subject
+    name = SAMPLES[subject]
+    course = Course(root, name)
+    route = read(folder/'route.json')
+    if course.state.exists() and course.get()['route'].get('example_id') != route['example_id']:
+        raise ValueError(f'已存在同名课程《{name}》，请在空目录运行试课')
+    if not course.state.exists() and course.public.exists() and any(course.public.iterdir()):
+        raise ValueError(f'已有《{name}》文件，请在空目录运行试课')
+
     def run(cmd,*args):
         return teacher.execute(teacher.parser().parse_args(
-            [cmd,'--workspace-root',str(root),'--course','操作系统',*map(str,args)]))
-    if (Path(root)/'teachers'/'操作系统'/'learning-state.json').exists():
-        from json import loads
-        state=loads((Path(root)/'teachers'/'操作系统'/'learning-state.json').read_text(encoding='utf-8-sig'))
-        if state.get('route',{}).get('example_id')!='teacher-408-v5':
-            raise ValueError('检测到其他操作系统课程，请在空目录运行试课')
-    run('init','--route',EXAMPLES/'route.json')
-    paths = sorted(EXAMPLES.glob('unit-*.md'))
+            [cmd,'--workspace-root',str(root),'--course',name,*map(str,args)]))
+
+    run('init','--route',folder/'route.json')
+    paths = sorted(folder.glob('unit-*.md')) if subject == '408' else [folder/'lesson.md']
     if full:
-        paths += sorted(f for f in EXAMPLES.glob('*.md') if f not in paths)
+        paths += sorted(f for f in folder.glob('*.md') if f not in paths)
     for path in paths:
         run('publish','--mode',mode,'--copy-source','--file',path)
     return run('next')
 
 
 if __name__ == '__main__':
-    p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--offline', action='store_true')
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--subject',choices=SAMPLES,default='math')
+    p.add_argument('--offline',action='store_true')
     p.add_argument('--lessons-only',action='store_true')
-    args=p.parse_args()
-    root=Path.cwd()
-    print('正在生成 408 操作系统示例…')
-    build(root,'offline' if args.offline else 'local',not args.lessons_only)
-    print('课程首页',root/'讲义'/'操作系统'/'index.html')
+    args = p.parse_args()
+    root = Path.cwd()
+    course = Course(root, SAMPLES[args.subject])
+    print(f'正在生成《{course.name}》…')
+    build(root,'offline' if args.offline else 'local',not args.lessons_only,args.subject)
+    print('课程首页',course.public/'index.html')
     if not args.offline:
-        from state_store import read
-        port=read(root/'teachers'/'操作系统'/'local-server.json')['port']
+        port = read(course.private/'local-server.json')['port']
         print('本机地址 http://127.0.0.1:%d/' % port)

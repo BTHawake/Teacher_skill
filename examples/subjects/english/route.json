@@ -1,0 +1,18 @@
+{
+  "example_id": "teacher-51-english",
+  "teaching": {
+    "subject": "英语",
+    "task": "language",
+    "level": "beginner"
+  },
+  "units": [
+    {
+      "id": "U1",
+      "title": "让对方一看就知道该怎么回复",
+      "goal": "写出对象、动作、期限清楚，语气与场合匹配的短请求。",
+      "required_concepts": [
+        "请求的语境"
+      ]
+    }
+  ]
+}

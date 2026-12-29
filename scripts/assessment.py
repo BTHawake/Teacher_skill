@@ -158,6 +158,33 @@ def receive(course, data, owner=None):
         return dict(submission_id=sid, duplicate=False, count=len(rows))
 
 
+def labels_for(parts):
+    """Display names are stable across the sheet, regrades and earlier v2 records."""
+    totals, positions = defaultdict(int), defaultdict(int)
+    for p in parts:
+        totals[p['number']] += 1
+    labels = {}
+    for p in parts:
+        number = p['number']
+        positions[number] += 1
+        label = f'第 {number} 题'
+        if totals[number] > 1:
+            label += f" · 第 {positions[number]} 问"
+        labels[p['id']] = label
+    return labels
+
+
+def active_grade(course, state, sid, sheet):
+    gid = state['grades'].get(sid)
+    if not gid:
+        return None
+    event = read(course.check(course.private/'grades'/(ident(gid)+'.json')))
+    if (event['submission_id'] != sid or event['grade_id'] != gid or event['sheet'] != key_for(sheet)
+            or set(event['results']) != {p['id'] for p in sheet['parts']}):
+        raise ValueError('评分与答卷不匹配，请核对原记录')
+    return event
+
+
 def pending(course, state, sid=None, sheet_id=None):
     if sid:
         rows = [receipt(course, sid)]
@@ -176,12 +203,20 @@ def pending(course, state, sid=None, sheet_id=None):
     for obj in rows:
         sheet = sheet_for(course, state, obj)
         older = state['artifacts'][sheet['artifact_id']]['revision'] != sheet['sheet_revision']
+        event = active_grade(course, state, obj['submission_id'], sheet)
+        labels = labels_for(sheet['parts'])
         parts = []
         for p, a in zip(sheet['parts'], obj['answers']):
-            parts.append(dict(id=p['id'], prompt=(p['context']+' '+p['prompt']).strip(),
+            mark = event['results'][p['id']] if event else {}
+            blank = not a['value'].strip()
+            parts.append(dict(id=p['id'], label=labels[p['id']], prompt=(p['context']+' '+p['prompt']).strip(),
                               criterion=p['criterion'], answer=p['answer'], value=a['value'],
-                              assisted=any(a[k] for k in FLAGS), attempt=a['attempt'],
-                              status='missing' if not a['value'].strip() else 'pending',
+                              assisted=any(a[k] for k in FLAGS) or bool(mark.get('assisted')), attempt=a['attempt'],
+                              submission_status='missing' if blank else 'answered',
+                              grading_status='graded' if event else 'pending',
+                              status='graded' if event else ('missing' if blank else 'pending'),
+                              result=mark.get('result'), reason=mark.get('reason'),
+                              evidence=mark.get('evidence'), independent=mark.get('independent'),
                               **{k:a[k] for k in FLAGS}))
         out.append(dict(submission_id=obj['submission_id'], sheet=key_for(sheet), archived=older,
                         graded=state['grades'].get(obj['submission_id']), parts=parts,
@@ -207,12 +242,17 @@ def criterion_results(sheet, submission, marks):
             result, reason = mark.get('result'), mark.get('reason')
             if result not in ('pass', 'partial', 'fail', 'missing') or not isinstance(reason, str) or not reason.strip():
                 raise ValueError('请按原评分项提供结果和具体依据 ' + pid)
-        assisted = any(ans[k] for k in FLAGS)
-        independent = (sheet['mode'] == 'assessment' and not assisted
+        evidence = mark.get('evidence', 'observed')
+        if evidence not in ('observed','assisted','unknown'):
+            raise ValueError('evidence 需要 observed、assisted 或 unknown')
+        assisted = any(ans[k] for k in FLAGS) or evidence == 'assisted'
+        independent = (sheet['mode'] == 'assessment' and not assisted and evidence == 'observed'
                        and submission['sequence'] == 1 and ans['attempt'] == 1)
         results[pid] = dict(result=result, reason=reason, concept_id=part['concept_id'],
                             criterion=part['criterion'], independent=independent, assisted=assisted,
                             error_type=str(mark.get('error_type') or 'concept')[:80])
+        if evidence != 'observed':
+            results[pid]['evidence'] = evidence
     if marks.keys() - results.keys():
         raise ValueError('含未知评分项')
     return results
@@ -327,10 +367,14 @@ def feedback(course, data):
     if any(state[k] != data.get(k) for k in ('course_id','workspace_id')):
         raise ValueError('课程不匹配')
     sid = ident(data.get('submission_id'))
-    sheet_for(course, state, receipt(course, sid))
-    if sid not in state['grades']:
+    sheet = sheet_for(course, state, receipt(course, sid))
+    event = active_grade(course, state, sid, sheet)
+    if not event:
         return {'status':'pending'}
-    event = read(course.private / 'grades' / (ident(state['grades'][sid])+'.json'))
+    names = labels_for(sheet['parts'])
     labels = {'missing':'待补','pass':'正确','partial':'部分正确','fail':'需纠正'}
-    lines = [f"{pid} · {labels[r['result']]} · {r['reason']}" for pid,r in event['results'].items()]
+    lines = []
+    for pid, name in names.items():
+        mark = event['results'][pid]
+        lines.append(f"{name} · {labels[mark['result']]}。{mark['reason']}")
     return {'status':'graded', 'feedback':'\n'.join(lines), 'next':state['mastery']['next_action']}

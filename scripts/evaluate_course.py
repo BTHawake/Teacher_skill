@@ -7,7 +7,7 @@ from pathlib import Path
 from statistics import median
 from math import ceil
 
-MEASURES = ('open_ms','feedback_ms','tool_calls','internal_retries','input_tokens','output_tokens',
+MEASURES = ('model_calls','open_ms','feedback_ms','tool_calls','internal_retries','input_tokens','output_tokens',
             'cache_read_tokens','cache_write_tokens','image_units','tool_result_chars','cost')
 RUBRIC = ('accuracy','causality','feedback','boundaries','transfer')
 
@@ -20,7 +20,7 @@ def summarize(rows):
     result = []
     for (case,version,start,temp), trials in groups.items():
         stats = dict(case=case,variant=version,start=start,temperature=temp,n=len(trials))
-        for field in ('first_transfer','next_day'):
+        for field in ('first_transfer','next_day','day_7','reteach_transfer'):
             counts = Counter(t.get(field) or 'unknown' for t in trials)
             if set(counts)-{'pass','fail','assisted','missing','unknown'}:
                 raise ValueError('无效迁移结果')

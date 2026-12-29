@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>九间课堂 · Teacher Skill 离线试课</title>
+<style>
+*{box-sizing:border-box}
+:root{--paper:#f8f7ef;--ink:#173b35;--muted:#50655d;--line:#c4cec4;--accent:#08624e;--card:#fffef9}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.7 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1160px;margin:auto;padding:0 clamp(18px,5vw,58px) 44px}
+.mast,header,footer,.lead,.after{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.mast{border-bottom:1px solid var(--line);padding:24px 0;font-size:14px;color:var(--muted)}
+.mast b{color:var(--ink);font-size:17px;letter-spacing:.01em}.mast b:before{content:"";display:inline-block;width:12px;height:16px;border:2px solid var(--accent);border-left-width:5px;border-radius:2px;margin-right:9px;vertical-align:-3px}
+.lead{padding:42px 0 35px;align-items:end;flex-wrap:wrap}.lead p{max-width:30em;line-height:1.85;margin:0;color:var(--muted)}
+h1,h2{font-family:"Songti SC","STSong","Noto Serif CJK SC",serif;text-wrap:balance}
+h1{font-size:clamp(32px,4.6vw,52px);line-height:1.25;margin:9px 0 0;letter-spacing:.01em}
+small,.kicker{font:600 13px/1.4 ui-monospace,monospace;letter-spacing:.09em}.kicker{color:var(--accent)}
+section{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+article{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;min-height:256px;--tone:#126650}
+article:nth-child(3n+2){--tone:#964418}article:nth-child(3n){--tone:#3f5885}
+header{color:var(--tone);font-size:14px;font-weight:650}header span:before{content:"";display:inline-block;width:19px;height:3px;background:currentColor;vertical-align:middle;margin-right:9px}
+h2{font-size:23px;line-height:1.45;margin:18px 0 9px}
+article p{margin:0 0 22px;color:var(--muted);font-size:15px}
+footer{margin-top:auto;border-top:1px solid var(--line);padding-top:8px;flex-wrap:wrap;gap:4px 12px;justify-content:flex-start}
+a{display:inline-flex;align-items:center;color:var(--muted);font-size:14px;min-height:42px;text-decoration:none}
+.start{font-weight:700;color:var(--tone);margin-right:auto}.start span{margin-left:6px;font-size:18px}
+a:hover{text-decoration:underline;text-underline-offset:4px}a:focus-visible{outline:3px solid var(--tone);outline-offset:3px}
+.after{margin:26px 0 0;color:var(--muted);font-size:14px;align-items:start}.after b{white-space:nowrap}.after p{margin:0;flex:1}
+@media(max-width:1000px){section{grid-template-columns:repeat(2,minmax(0,1fr))}.lead{align-items:start;flex-direction:column}.lead p{max-width:none}}
+@media(max-width:680px){section{grid-template-columns:1fr}.lead{padding:28px 0 22px}article{min-height:0;padding:18px}.mast{padding:17px 0;font-size:12px}.mast b{font-size:15px}.after{flex-direction:column;gap:4px}h2{font-size:21px}}
+@media(prefers-color-scheme:dark){:root{--paper:#13211f;--ink:#ecf3eb;--muted:#b6cabe;--line:#38514b;--accent:#9cdaca;--card:#1c302d}article{--tone:#9cdaca}article:nth-child(3n+2){--tone:#ffbd8a}article:nth-child(3n){--tone:#b8cdff}}
+</style>
+</head>
+<body><main>
+<div class="mast"><b>Teacher Skill</b><span>离线试课　v<!--VERSION--></span></div>
+<div class="lead"><div><span class="kicker">01 – 09　/　自主学习</span><h1>从一个问题开始</h1></div>
+<p>先选一节课，跟着示范试一遍。完成答题卡后，再打开独立变式，看看换了条件还能不能解决。</p></div>
+<section aria-label="可选课堂"><!--CARDS--></section>
+<div class="after"><b>关于这份试课</b><p>页面可在本机练习和导出，不会自动把答案交给老师。正式批改与进度记录请在自己的工作区生成课程。示例包含参考解法，仅供学习。</p></div>
+</main></body></html>

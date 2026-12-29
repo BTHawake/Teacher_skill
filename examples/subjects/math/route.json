@@ -1,0 +1,18 @@
+{
+  "example_id": "teacher-51-math",
+  "teaching": {
+    "subject": "数学",
+    "task": "reason",
+    "level": "beginner"
+  },
+  "units": [
+    {
+      "id": "U1",
+      "title": "围栏一样长，菜地就一样大吗？",
+      "goal": "给定整米边长的矩形，用两种方法比较面积，判断结论能否用于三边围栏。",
+      "required_concepts": [
+        "固定周长与面积"
+      ]
+    }
+  ]
+}

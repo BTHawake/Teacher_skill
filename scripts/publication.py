@@ -14,11 +14,11 @@ from urllib.parse import quote, unquote, urlparse
 from urllib.request import urlopen
 
 if __package__:
-    from . import lesson_html as html, check_lesson, verify_page, dsh_host, dsh_register, curriculum, assessment
+    from . import lesson_html as html, check_lesson, verify_page, dsh_host, dsh_register, curriculum, assessment, teaching
     from .state_store import VERSION, ident, digest, read, dumps, atomic
     from .course_paths import course_key
 else:
-    import lesson_html as html, check_lesson, verify_page, dsh_host, dsh_register, curriculum, assessment
+    import lesson_html as html, check_lesson, verify_page, dsh_host, dsh_register, curriculum, assessment, teaching
     from state_store import VERSION, ident, digest, read, dumps, atomic
     from course_paths import course_key
 
@@ -201,10 +201,9 @@ def preview(course, args):
 
 def publish(course, args):
     raw = args.file.read_text(encoding='utf-8-sig')
-    errors, notes = check_lesson.check(raw)
+    errors, notes, meta, content, headings, quiz = check_lesson.inspect_lesson(raw)
     if errors:
         raise ValueError(' / '.join(errors))
-    meta, body = html.parse_frontmatter(raw)
     if meta['course'] != course.name:
         raise ValueError('讲稿 course 与目标课程不一致')
     if any(k.startswith('_') or k in ('api_token','api_path','server_url','workspace') for k in meta):
@@ -219,9 +218,6 @@ def publish(course, args):
     lesson_id = ident(str(meta.get('lesson_id') or aid))
     filename = aid + '.html'
     target = course.public/filename
-    renderer = html.MarkdownRenderer()
-    content, headings = renderer.render(html.strip_leading_h1(body))
-    quiz = renderer.quiz
     host = {'mode':args.mode,'capabilities':[], 'workspace':args.workspace or course.root.name}
     if args.mode in ('auto','dsh'):
         host = doctor(course,args,True)
@@ -366,6 +362,7 @@ def publish(course, args):
                 cache.unlink(missing_ok=True)
             elif not host['cached']:
                 atomic(cache,dumps(host))
-    return dict(file=str(target), index=str(course.public/'index.html'), link=link,
+    return dict(guide=teaching.navigation(meta,headings,len(quiz['questions']),delivery,link),
+                file=str(target), index=str(course.public/'index.html'), link=link,
                 delivery=delivery, host=host['mode'], build=build, sheet=art[aid]['sheet'],
                 cached=cache_hit, host_cached=host.get('cached',False), notes=notes, revision=state['revision'])

@@ -200,7 +200,7 @@ def decision(state, today=None):
             return action('variant', u, [c], 1, '独立判断条件改变后的结果')
         if r.get('attempts') or r.get('needs_evidence'):
             return action('first', u, [c], 1, '补充独立首轮证据')
-        return action('lesson', u, [c], 0, '先做起点预测，再展开推演')
+        return action('lesson', u, [c], 0, '先试做开头的任务，再看示范')
     for uid in rows:
         if uid not in done and uid not in state['skipped']:
             return action('lesson', uid, [], 0, rows[uid]['title'])
@@ -236,6 +236,6 @@ def action_box(a):
         button = '<button class="btn" disabled>%s · 等待生成</button>' % label
     if a['original'] and a['original'] != a['href']:
         button += ' <a class="btn" href="%s">回顾原课</a>' % esc(a['original'])
-    detail = ' · '.join(filter(None, [a['unit_id'], *a['target_concept_ids'], a['reason'], *a['missing']]))
+    detail = ' · '.join(filter(None, [a['unit_id'], *a['target_concept_ids'], a['reason']]))
     return ('<section class="next-box" data-action="%s"><h2>下一步</h2><p>%s</p>%s</section>'
             % (esc(a['action_id']), esc(detail), button))

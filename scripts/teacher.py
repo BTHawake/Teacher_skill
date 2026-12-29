@@ -12,10 +12,10 @@ import zipfile
 from pathlib import Path
 
 if __package__:
-    from . import assessment, curriculum, publication
+    from . import assessment, curriculum, publication, teaching
     from .state_store import Course, SCHEMA, VERSION, default_state, digest, dumps, ident, read, now
 else:
-    import assessment, curriculum, publication
+    import assessment, curriculum, publication, teaching
     from state_store import Course, SCHEMA, VERSION, default_state, digest, dumps, ident, read, now
 
 
@@ -28,14 +28,24 @@ def init(course, args):
             if (course.public/'index.html').exists():
                 raise ValueError('已存在课程首页，先使用 migrate 预演')
             route = read(args.route) if args.route else {}
+            if not isinstance(route,dict):
+                raise ValueError('路线应为 JSON 对象')
+            default_args = argparse.Namespace()
+            teaching.brief(course.name, route, {}, default_args)
+            if teaching.options(args):
+                route.setdefault('teaching', {}).update(teaching.options(args))
+            for unit in curriculum.route_units(route).values():
+                teaching.brief(course.name, route, unit, default_args)
             state = curriculum.initialize(course,default_state(course.name),route)
-            state['fixed_route'] = bool(route)
+            state['fixed_route'] = bool(state['requirements'])
             state['fixed_concepts'] = {k:bool(v) for k,v in state['requirements'].items()}
             if args.materials:
                 update_materials(state,course,args.materials)
             publication.save(course,state,{})
             reused = False
-    return dict(course_id=state['course_id'], workspace_id=state['workspace_id'],
+    first = next(iter(curriculum.route_units(state['route']).values()), {})
+    return dict(teaching=teaching.brief(course.name,state['route'],first,argparse.Namespace(),state['user']['level']),
+                course_id=state['course_id'], workspace_id=state['workspace_id'],
                 reused=reused, revision=state['revision'], state=str(course.state), directory=str(course.public))
 
 
@@ -122,6 +132,8 @@ def export_records(course, state):
 
 
 def execute(args):
+    if args.command == 'plan':
+        return dict(teaching=teaching.brief('', {}, {}, args))
     course = Course(args.workspace_root,args.course)
     cmd = args.command
     if cmd=='doctor':
@@ -186,7 +198,8 @@ def execute(args):
         info = curriculum.route_units(state['route']).get(uid,{})
         req = state['requirements'].get(uid,[])
         concepts = state['mastery']['concepts']
-        return dict(unit_id=uid,goal=info.get('goal') or info.get('title') or state['user']['learning_goal'],
+        return dict(teaching=teaching.brief(course.name,state['route'],info,args,state['user']['level']),
+                    unit_id=uid,goal=info.get('goal') or info.get('title') or state['user']['learning_goal'],
                     prerequisites=info.get('prerequisites',[]),level=state['user']['level'],
                     concepts=req, errors={c:concepts[c]['last_error'] for c in req if concepts.get(c,{}).get('last_error')},
                     sources=curriculum.sources(course,state,uid),template=publication.template_id(),
@@ -198,9 +211,16 @@ def parser():
     root = argparse.ArgumentParser(description=__doc__)
     root.add_argument('--version',action='version',version=VERSION)
     commands = root.add_subparsers(dest='command',required=True)
-    for name in ('doctor','init','prepare','preview','publish','answers','submit','grade','next','migrate',
+    for name in ('plan','doctor','init','prepare','preview','publish','answers','submit','grade','next','migrate',
                  'skip','resume','materials','recover','sync','export'):
         p = commands.add_parser(name)
+        if name in ('plan','init','prepare'):
+            p.add_argument('--subject')
+            p.add_argument('--task',choices=['auto', *teaching.PROFILES])
+            p.add_argument('--level',choices=teaching.LEVELS)
+            p.add_argument('--exam',action=argparse.BooleanOptionalAction, default=None)
+        if name=='plan':
+            continue
         p.add_argument('--course',required=True)
         p.add_argument('--workspace-root',type=Path,default=Path.cwd())
         if name in ('doctor','publish'):

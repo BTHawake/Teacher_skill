@@ -1,0 +1,18 @@
+{
+  "example_id": "teacher-51-scheduling",
+  "teaching": {
+    "subject": "408",
+    "task": "procedure",
+    "level": "beginner"
+  },
+  "units": [
+    {
+      "id": "U1",
+      "title": "短任务后来，谁先用处理器？",
+      "goal": "从到达时刻、执行长度与调度规则画出比例时间轴，说明第一个分歧点。",
+      "required_concepts": [
+        "选择时刻与就绪队列"
+      ]
+    }
+  ]
+}

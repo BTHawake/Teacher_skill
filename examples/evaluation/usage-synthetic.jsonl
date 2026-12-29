@@ -1,0 +1,4 @@
+{"event_id":"e1","stage":"prepare","model_calls":1,"tool_calls":1,"uncached_input_tokens":800,"output_tokens":120,"cache_read_tokens":0,"retries":0}
+{"event_id":"e2","stage":"author","model_calls":2,"tool_calls":1,"uncached_input_tokens":400,"output_tokens":900,"cache_read_tokens":1200,"retries":0}
+{"event_id":"e3","stage":"publish","model_calls":1,"tool_calls":1,"uncached_input_tokens":90,"output_tokens":80,"cache_read_tokens":1900,"retries":0}
+{"event_id":"e4","stage":"grade","model_calls":1,"tool_calls":2,"uncached_input_tokens":200,"output_tokens":300,"cache_read_tokens":2200,"retries":0}

@@ -20,4 +20,4 @@ with tempfile.TemporaryDirectory() as work:
         data,ms=run('publish','--mode','offline','--file',src/'unit-01-01.md','--copy-source')
         assert data['cached']==bool(i)
         times.append(ms)
-    print(json.dumps(dict(init_ms=init,cold_ms=times[0],warm_ms=times[1:],internal_retries=0)))
+    print(json.dumps(dict(init_ms=init,cold_ms=times[0],warm_ms=times[1:],internal_retries=None)))
