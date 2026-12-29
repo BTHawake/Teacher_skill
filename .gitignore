@@ -11,7 +11,7 @@ Thumbs.db
 *.swp
 *.swo
 *~
-
+.idea/
 # Generated artifacts
 .od-skills/
 *.html.artifact.json
