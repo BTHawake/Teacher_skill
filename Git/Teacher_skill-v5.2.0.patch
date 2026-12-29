@@ -1,0 +1,516 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 96f1b9d..53de9ba 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,3 +1,10 @@
++# 5.2.0 · 2026-12-29
++
++- 首页新增动态学习计划面板，展示单元顺序、当前状态、目标、计划修订号和最近调整原因。
++- 新增 `teacher.py plan --course` 读取课程计划；通过 `--file` 与 `--expected-revision` 安全提交 AI 调整，保留稳定单元 ID、既有必修目标和最多 50 条调整历史，拒绝陈旧修订与删除历史单元。
++- 增加计划首页渲染、并发修订保护、顺序调整与回归测试。课程状态和答卷协议保持 v2，不迁移学生成绩。
++- 本次未取得真实学生随访和真实 DSH 账单，不宣称学习效果或 Token 成本改善。
++
+ # 5.1.0 · 2026-12-29
+ 
+ - 基于上传的 master 快照，保留 .idea/ 忽略项。新增任务和基础分层，按需启用应试，补充 8 组正课和独立变式。demo 默认数学，原 408 演示用 --subject 408。
+diff --git "a/Git/\344\273\216v5.0.0\345\220\210\345\271\266\344\270\216\345\233\236\351\200\200.md" "b/Git/\344\273\216v5.0.0\345\220\210\345\271\266\344\270\216\345\233\236\351\200\200.md"
+new file mode 100644
+index 0000000..2afc726
+--- /dev/null
++++ "b/Git/\344\273\216v5.0.0\345\220\210\345\271\266\344\270\216\345\233\236\351\200\200.md"
+@@ -0,0 +1,76 @@
++# 从 v5.0.0 合并到 v5.2.0
++
++## 交付包组成
++
++- `Teacher_skill-v5.1.0-from-v5.0.0.patch`：v5.0.0 源码快照到 v5.1.0 的完整增量。
++- `Teacher_skill-v5.2.0.patch`：v5.1.0 到 v5.2.0 的增量。
++- `Teacher_skill-v5.2.0.bundle`：包含本次 v5.0.0 源码快照、v5.1.0、v5.2.0 的可导入 Git 历史。
++- 完整源码另见交付包根目录的 `Teacher_skill/`。
++
++注意：用户提供的 master ZIP 不含 `.git`。因此 bundle 的根提交是对该 ZIP 源码快照建立的合成基线，不是用户远程仓库的真实祖先提交。不能把 bundle 声称为原仓库的无缝历史。若真实 Git 仓库有原始提交，优先用下面的补丁方式。
++
++## 方式 A：在 v5.0.0 工作树逐段应用（推荐）
++
++先备份整个项目和 `讲义/`、`teachers/` 私有数据。停止正在运行的写入服务。确认当前工作树对应你提供的 v5.0.0 master 快照，且没有未提交改动。
++
++```bash
++git status --short
++git switch -c upgrade/teacher-skill-v5.2.0
++git apply --check Git/Teacher_skill-v5.1.0-from-v5.0.0.patch
++git apply Git/Teacher_skill-v5.1.0-from-v5.0.0.patch
++git add -A
++git commit -m "Merge Teacher Skill v5.1.0"
++
++git apply --check Git/Teacher_skill-v5.2.0.patch
++git apply Git/Teacher_skill-v5.2.0.patch
++git add -A
++git commit -m "Merge Teacher Skill v5.2.0"
++```
++
++补丁有冲突时不要强制覆盖，也不要 `git apply --reject` 后直接上线。先比较冲突文件，保留你自己的业务改动，再单独验证测试。
++
++## 方式 B：从 bundle 建立独立可验证仓库
++
++适用于没有原始 `.git`、希望先验收完整版本的情况：
++
++```bash
++git clone Git/Teacher_skill-v5.2.0.bundle Teacher_skill-v5.2.0
++cd Teacher_skill-v5.2.0
++git log --oneline --decorate -5
++```
++
++该仓库含三个版本节点：快照基线、v5.1.0、v5.2.0。验收完成后，再将改动移植到真实仓库；不要把合成基线误当作远程仓库的历史祖先。
++
++## 验收
++
++```bash
++python -m compileall -q scripts tests
++python -m unittest tests.test_v52_plan -v
++python -m unittest tests.test_teacher_v5 -q
++python -m unittest tests.test_teacher_51 -q
++python tests/course_cycle.py
++```
++
++另建议在实际宿主做一次 doctor、首页打开、交卷、批改、计划调整和刷新验证。真实 DSH、Windows 和浏览器多尺寸尚未在本次沙箱验收。
++
++## 回退
++
++如果已应用补丁但尚未提交：
++
++```bash
++git apply -R Git/Teacher_skill-v5.2.0.patch
++git apply -R Git/Teacher_skill-v5.1.0-from-v5.0.0.patch
++```
++
++如果已按方式 A 逐段提交：
++
++```bash
++git revert <v5.2.0提交>
++git revert <v5.1.0提交>
++```
++
++回退代码不等于回退学习数据。恢复课程时必须使用同一时间点的整套备份，包括 `讲义/<课程>/`、`teachers/<课程>/` 及私有答卷、评分和状态文件。不要用旧代码覆盖新状态文件，也不要只恢复公开 HTML。
++
++## 基线身份
++
++本次提供的 v5.0.0 ZIP 没有 `.git`。补丁的应用上下文已针对该 ZIP 快照验证；bundle 的根提交仅用于复现快照到 v5.2.0 的版本链。真实原仓库若含未包含在 ZIP 中的提交或改动，需先在副本上比较文件树再应用。
+diff --git a/README.md b/README.md
+index a197db8..bab0801 100644
+--- a/README.md
++++ b/README.md
+@@ -1,8 +1,8 @@
+-# Teacher Skill 5.1.0
++# Teacher Skill 5.2.0
+ 
+ 你可以让老师教数学、读材料、练表达或改作品。先选学习者要完成的任务，再决定怎样示范和评价。课件是可交互的单文件 HTML，答疑与判读留在对话中。Python 3.9+ 标准库负责发布、交卷、记录与下一步，宿主模型或老师负责内容和开放题评价。
+ 
+-[使用手册](docs/使用手册.md) · [至 v5.2.0 的开发基线](docs/Teacher_skill-v5.2.0-开发基线.md) · [验收记录](docs/验收记录-v5.1.0.md) · [变更](CHANGELOG.md) · [English](README_EN.md)
++[使用手册](docs/使用手册.md) · [至 v5.2.0 的开发基线](docs/Teacher_skill-v5.2.0-开发基线.md) · [验收记录](docs/验收记录-v5.2.0.md) · [变更](CHANGELOG.md) · [English](README_EN.md)
+ 
+ ## 先试一课
+ 
+diff --git a/README_EN.md b/README_EN.md
+index d16da8b..2c08801 100644
+--- a/README_EN.md
++++ b/README_EN.md
+@@ -1,4 +1,4 @@
+-# Teacher Skill 5.1.0
++# Teacher Skill 5.2.0
+ 
+ Choose the performance you want to observe. A teaching brief can focus on recall, reasoning, procedures, source evidence, language, creative work or decisions. The general fallback works without a subject plugin. A teacher or host model writes the lesson and judges open responses. Python 3.9+ and vanilla JavaScript handle the local classroom and versioned assessment records.
+ 
+@@ -6,4 +6,4 @@ Run `python /path/to/Teacher_skill/scripts/demo.py` from an empty learning works
+ 
+ Use `python scripts/teacher.py plan --subject history --task evidence --level beginner` for a standalone brief. Course commands such as `init`, `prepare`, `publish`, `answers`, `grade` and `next` require `--course`. Keep both the public and private course directories together in their original workspace. Back up older courses and run a migration dry run first. Embedded answers suit self-study only.
+ 
+-[Manual in Chinese](docs/使用手册.md) · [Checks](docs/验收记录-v5.1.0.md) · [Development baseline through v5.2.0](docs/Teacher_skill-v5.2.0-开发基线.md)
++[Manual in Chinese](docs/使用手册.md) · [Checks](docs/验收记录-v5.2.0.md) · [Development baseline through v5.2.0](docs/Teacher_skill-v5.2.0-开发基线.md)
+diff --git a/SKILL.md b/SKILL.md
+index 98b4950..3c19a9e 100644
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -10,7 +10,7 @@ description: >
+   当用户说"教我"、"帮我学"、"帮我理解"、"模仿XX老师的教学风格"或上传资料要求学习时触发。
+   不要在用户只是问一个简单问题时触发——只在涉及系统性学习/教学时激活。
+ argument-hint: "[topic or paste materials]"
+-version: 5.1.0
++version: 5.2.0
+ user-invocable: true
+ allowed-tools: Read, Write, Edit, Bash, WebSearch, WebFetch
+ triggers:
+diff --git "a/docs/Teacher_skill-v5.2.0-\345\274\200\345\217\221\345\237\272\347\272\277.md" "b/docs/Teacher_skill-v5.2.0-\345\274\200\345\217\221\345\237\272\347\272\277.md"
+index 7c608bc..d64886b 100644
+--- "a/docs/Teacher_skill-v5.2.0-\345\274\200\345\217\221\345\237\272\347\272\277.md"
++++ "b/docs/Teacher_skill-v5.2.0-\345\274\200\345\217\221\345\237\272\347\272\277.md"
+@@ -1,6 +1,6 @@
+ # Teacher Skill 开发基线 · v5.1.0 至 v5.2.0
+ 
+-**交付版本 v5.1.0　｜　目标版本 v5.2.0　｜　2026 年 12 月 29 日**
++**交付版本 v5.2.0　｜　开发基线更新于 2026 年 12 月 29 日**
+ 
+ 本文件可独立用于开发、评审和验收。源代码以本次提供的 Teacher_skill-master(2).zip 为起点，压缩包记录的提交为 `f0f25a43543460222a5b30e4af500b5d1011876a`。本次仅交付 v5.1.0。后续的学习效果试验、自动化统计和发布门槛均为 v5.2.0 开发要求。
+ 
+@@ -140,3 +140,17 @@
+ - **数据与回退**　v5.0 在原工作区只读查询后核对文件未变。旧格式先在副本 dry-run，确认备份和还原可行再 apply。升级前停写并备份整套讲义与私有目录。回退时恢复同一时间点的代码、课件和记录。不得把测试数据写进真实 DSH 或全局登记表。
+ 
+ 交付物应有精确版本、可独立使用的源码、变更记录、离线样课、校验清单、回归结果、已知限制和可撤回的增量。**v5.1.0 的发布事实到第 4 节为止，第 5 节为后续开发任务，第 6 节为持续验收要求。**
++
++
++## 7　v5.2.0 本轮实现状态
++
++| 项目 | 状态 | 说明 |
++|---|---|---|
++| 首页当前计划 | 已实现 | 首页列出稳定单元 ID、名称、目标、状态、计划修订号与最近调整原因 |
++| AI 调整计划 | 已实现 | `plan --course` 读取；`plan --course --file plan.json --expected-revision N` 更新 |
++| 计划历史与并发保护 | 已实现 | 修订号校验，最多保留 50 条历史摘要；陈旧修订、删除已有单元和改写既有必修目标会拒绝 |
++| 次日/七日真实随访 | 未宣称完成 | 当前项目可汇总已有合成/匿名评测字段，但本次未接入真实学习者通知和随访数据 |
++| 实际模型成本 | 未验证 | 需要宿主提供授权 usage 导出；不得以缓存 token 总量直接代表账单 |
++| Windows/真实 DSH/真实浏览器 | 待外部环境验收 | 当前沙箱不具备真实宿主和 Chromium 实机条件 |
++
++计划文件示例见 `docs/计划调整示例.json`。调整计划不会自动改变已保存的学习成绩；如需新增知识点，新增单元承载，不得静默改写既有单元的必修判据。
+diff --git "a/docs/v5.2.0-\350\256\241\345\210\222\344\270\216\345\215\207\347\272\247\350\257\264\346\230\216.md" "b/docs/v5.2.0-\350\256\241\345\210\222\344\270\216\345\215\207\347\272\247\350\257\264\346\230\216.md"
+new file mode 100644
+index 0000000..1d4c838
+--- /dev/null
++++ "b/docs/v5.2.0-\350\256\241\345\210\222\344\270\216\345\215\207\347\272\247\350\257\264\346\230\216.md"
+@@ -0,0 +1,37 @@
++# v5.2.0 计划面板与升级说明
++
++## 首页新增内容
++
++课程 `index.html` 增加“目前的学习计划”区域：按路线顺序显示单元 ID、名称、学习目标和状态（正在学习、待学、已完成、已跳过），同时显示计划修订号及最近调整原因。面板由课程状态生成，离线打开也可见。
++
++## AI 如何读取和调整
++
++读取当前计划：
++
++```powershell
++python scripts/teacher.py plan --course "课程名"
++```
++
++AI 应先读取当前计划、最近答题证据与 `next` 决策，再生成调整提案。提交前必须使用读取到的 `revision`：
++
++```powershell
++python scripts/teacher.py plan --course "课程名" --file ".\plan-update.json" --expected-revision 12
++```
++
++计划 JSON 至少包含 `units` 数组；每个单元包含稳定 `id`、`title`，可包含 `goal`、`required_concepts`。可选 `change_reason` 用于解释调整原因。
++
++安全约束：
++
++- 必须保留既有单元 ID，不允许删除旧单元；可调整顺序、标题和目标描述。
++- 不允许静默改写既有单元的 `required_concepts`。新增目标应新建单元。
++- 过期修订号会被拒绝，需重新读取后再提交。
++- 变更摘要写入 `plan_history`，保留最近 50 次；学习成绩、答卷和评分记录不因计划调整而重写。
++- 若只需临时建议，使用不带 `--course` 的 `plan --subject ...`，不会写入课程。
++
++## 从 v5.0.0 升级
++
++完整 Git 合并步骤见 `Git/从v5.0.0合并与回退.md`。旧课程数据结构仍为 state/v2、answers/v2；升级前仍建议备份整个课程私有目录与公开讲义。首页计划面板由下一次 `sync`、`publish` 或课程写入自动重建。若旧课尚未迁移，先在副本执行 `migrate --dry-run`，确认后再按使用手册执行。
++
++## 验收边界
++
++本轮新增计划相关 3 项测试通过。完整测试按模块逐一执行；`tests.test_workspace_outputs` 中 `test_profile_and_distillation_stay_in_cwd` 在当前容器中超时，故不将全量套件宣称为全部通过。真实 Windows、DSH、Chromium 多尺寸与真实学生随访尚未实测。
+diff --git "a/docs/\344\275\277\347\224\250\346\211\213\345\206\214.md" "b/docs/\344\275\277\347\224\250\346\211\213\345\206\214.md"
+index 591b9be..3be3e10 100644
+--- "a/docs/\344\275\277\347\224\250\346\211\213\345\206\214.md"
++++ "b/docs/\344\275\277\347\224\250\346\211\213\345\206\214.md"
+@@ -1,4 +1,4 @@
+-# Teacher Skill 5.1.0 使用手册
++# Teacher Skill 5.2.0 使用手册
+ 
+ ## 1　从一次可观察的任务开始
+ 
+@@ -62,7 +62,7 @@ python "$T" publish --course 操作系统 --file "$E\unit-01-01.md" --copy-sourc
+ | materials | --file 材料.json | 增补来源与页码索引 |
+ | sync / recover | 无附加参数 | 刷新首页，或重放中断写入。写入命令开始时也会检查遗留提交 |
+ | export | 无附加参数 | 在私有 exports 下导出状态、题卡、作答和评分 ZIP，含学习隐私 |
+-| migrate | --dry-run、--apply、--target-version 5.1.0 | 默认仅预演。可附 --route 给旧课补充明确的必修列表 |
++| migrate | --dry-run、--apply、--target-version 5.2.0 | 默认仅预演。可附 --route 给旧课补充明确的必修列表 |
+ 
+ 每行都需另加 `--course 课程名`。所有讲稿用 UTF-8。新课如有多个课次，请在 init 时声明全部必修目标。路线示例见 `examples/408/route.json`，其中 17 个单元是自拟示范计划。只有 U1 配有讲稿。没有路线时会根据已发布的正课创建单元。课程内的概念编号必须唯一。id 使用中文、字母、数字、下划线或连字符。文件与显示标题可以不同。
+ 
+@@ -165,7 +165,7 @@ doctor 只报告候选。publish 核对生成内容摘要和实际返回页面
+ 
+ ## 6　迁移与回退
+ 
+-v5.0.0 与 v5.1.0 共用 state/v2 与 answers/v2。在原工作区直接运行 prepare 或 answers，读取不改文件。首次正常写状态会更新版本号。静态 HTML 不会自行升级，重发时保存旧版。先备份整课，批改完已有答卷，再按需重发。不要把另一个工作区的答卷直接导入。以下迁移适用于更旧的格式。
++v5.0.0 与 v5.2.0 共用 state/v2 与 answers/v2。在原工作区直接运行 prepare 或 answers，读取不改文件。首次正常写状态会更新版本号。静态 HTML 不会自行升级，重发时保存旧版。先备份整课，批改完已有答卷，再按需重发。不要把另一个工作区的答卷直接导入。以下迁移适用于更旧的格式。
+ 
+ 从原来的学习目录运行，先暂停旧版写入。只读核对课名、旧状态、路径和备份位置。
+ 
+diff --git "a/docs/\350\256\241\345\210\222\350\260\203\346\225\264\347\244\272\344\276\213.json" "b/docs/\350\256\241\345\210\222\350\260\203\346\225\264\347\244\272\344\276\213.json"
+new file mode 100644
+index 0000000..bfe88f1
+--- /dev/null
++++ "b/docs/\350\256\241\345\210\222\350\260\203\346\225\264\347\244\272\344\276\213.json"
+@@ -0,0 +1,29 @@
++{
++  "change_reason": "根据最近一次独立作答结果，先补足先修概念，再进行迁移验证。",
++  "units": [
++    {
++      "id": "U1",
++      "title": "核心概念补强",
++      "goal": "能用自己的话解释核心概念",
++      "required_concepts": [
++        "concept-a"
++      ]
++    },
++    {
++      "id": "U2",
++      "title": "独立应用",
++      "goal": "在新情境中独立完成任务",
++      "required_concepts": [
++        "concept-b"
++      ]
++    },
++    {
++      "id": "U3",
++      "title": "迁移验证",
++      "goal": "处理改变条件后的陌生任务",
++      "required_concepts": [
++        "concept-c"
++      ]
++    }
++  ]
++}
+diff --git a/scripts/lesson_html.py b/scripts/lesson_html.py
+index 6841779..17bcdaf 100644
+--- a/scripts/lesson_html.py
++++ b/scripts/lesson_html.py
+@@ -2501,6 +2501,33 @@ def render_index_page(
+ 
+     if managed:
+         action_html = curriculum.action_box(curriculum.decision(state))
++    plan_html = ""
++    if managed:
++        route_units = curriculum.route_units(state.get('route', {}))
++        completed_units = curriculum.completed(state)
++        decision_now = curriculum.decision(state)
++        current_uid = decision_now.get('unit_id')
++        plan_rows = []
++        for uid, unit in route_units.items():
++            status = ('已完成' if uid in completed_units else
++                      '已跳过' if uid in state.get('skipped', []) else
++                      '正在学习' if uid == current_uid else '待学')
++            goal = unit.get('goal') or unit.get('title') or uid
++            plan_rows.append(
++                '<li class="plan-item"><span class="plan-unit">%s</span>'
++                '<span class="plan-copy"><strong>%s</strong><small>%s</small></span>'
++                '<span class="plan-status">%s</span></li>' %
++                (html.escape(uid), html.escape(str(unit.get('title') or uid)),
++                 html.escape(str(goal)), html.escape(status)))
++        if plan_rows:
++            plan_html = (
++                '<section class="plan-panel"><div class="plan-heading"><div>'
++                '<p class="eyebrow">LEARNING PLAN · AI 可动态调整</p><h2>目前的学习计划</h2>'
++                '<p class="plan-reason">%s</p></div><span class="plan-revision">计划 v%s</span></div>'
++                '<ol class="plan-list">%s</ol><p class="plan-foot">计划调整会保留单元标识、成绩与历史记录；'
++                '如需调整，让 AI 读取当前计划后提交新修订。</p></section>' %
++                (html.escape(str(state.get('plan_change_reason') or '按既定学习路线推进；AI 会依据答题证据调整后续顺序。')),
++                 html.escape(str(state.get('plan_revision', 1))), ''.join(plan_rows)))
+     rows: List[str] = []
+     for entry in entries:
+         status = entry.get("final_status") or ""
+@@ -2596,6 +2623,7 @@ def render_index_page(
+     <p id="recent" data-id="__CID__">最近位置 · 暂无本机阅读记录</p>
+   </header>
+   __ACTION__HTML__
++  __PLAN__HTML__
+   <section class="stats" aria-label="学习统计">
+     <div class="stat"><strong>__TOTAL__</strong><span>已生成单元</span></div>
+     <div class="stat"><strong>__DONE__</strong><span>已完成</span></div>
+@@ -2639,6 +2667,7 @@ def render_index_page(
+         "__DUE__HTML__": due_html,
+         "__WEAK__HTML__": weak_html,
+         "__ACTION__HTML__": action_html,
++        "__PLAN__HTML__": plan_html,
+         "__LIST__": list_html,
+         "__DIR__": html.escape(course_dir_name or course),
+         "__JS__": INDEX_JS + VIVID_JS + """
+diff --git a/scripts/state_store.py b/scripts/state_store.py
+index ae8fc9b..c58e4a4 100644
+--- a/scripts/state_store.py
++++ b/scripts/state_store.py
+@@ -15,7 +15,7 @@ if __package__:
+ else:
+     from course_paths import safe_component, course_key
+ 
+-VERSION = '5.1.0'
++VERSION = '5.2.0'
+ SCHEMA = 'teacher.skill/state/v2'
+ 
+ 
+diff --git a/scripts/teacher.py b/scripts/teacher.py
+index ce63106..fb964ce 100644
+--- a/scripts/teacher.py
++++ b/scripts/teacher.py
+@@ -132,9 +132,53 @@ def export_records(course, state):
+ 
+ 
+ def execute(args):
+-    if args.command == 'plan':
++    if args.command == 'plan' and not getattr(args, 'course', None):
++        if args.file:
++            raise ValueError('计划写入必须指定 --course')
+         return dict(teaching=teaching.brief('', {}, {}, args))
++    if args.command == 'plan' and bool(args.file) != (args.expected_revision is not None):
++        raise ValueError('计划写入必须同时提供 --file 与 --expected-revision')
+     course = Course(args.workspace_root,args.course)
++    if args.command == 'plan':
++        with course.writing():
++            state = course.get()
++            if args.file:
++                if args.expected_revision != state['revision']:
++                    raise ValueError('计划已被其他操作更新，请重新读取后再提交')
++                proposed = read(args.file)
++                if not isinstance(proposed, dict) or not isinstance(proposed.get('units'), list):
++                    raise ValueError('计划文件必须包含 units 数组')
++                old_units = curriculum.route_units(state['route'])
++                new_units = curriculum.route_units(proposed)
++                missing = set(old_units) - set(new_units)
++                if missing:
++                    raise ValueError('不能删除已有单元标识：' + ','.join(sorted(missing)))
++                for uid, old in old_units.items():
++                    new = new_units[uid]
++                    old_req = state['requirements'].get(uid, [])
++                    if new.get('required_concepts', old_req) != old_req:
++                        raise ValueError('本次计划调整不允许重写既有必修目标；请新增单元承载新目标')
++                previous = {'revision': state['revision'], 'at': now(),
++                            'unit_order': list(old_units), 'reason': str(proposed.get('change_reason') or 'AI 根据当前学情调整')}
++                state.setdefault('plan_history', []).append(previous)
++                if len(state['plan_history']) > 50:
++                    state['plan_history'] = state['plan_history'][-50:]
++                state['route'].update({k:v for k,v in proposed.items() if k in ('units','total_units','title','description')})
++                state['route']['total_units'] = len(new_units)
++                state['plan_revision'] = int(state.get('plan_revision', 1)) + 1
++                state['plan_updated_at'] = now()
++                state['plan_change_reason'] = previous['reason']
++                publication.save(course,state,{})
++            units = curriculum.route_units(state['route'])
++            completed = curriculum.completed(state)
++            return {'plan_revision': state.get('plan_revision',1),
++                    'revision': state['revision'], 'updated_at': state.get('plan_updated_at',''),
++                    'change_reason': state.get('plan_change_reason','初始学习路线'),
++                    'units': [{'id':uid,'title':u.get('title',uid),'goal':u.get('goal',''),
++                               'status':'已完成' if uid in completed else '已跳过' if uid in state.get('skipped',[]) else '进行中' if uid == curriculum.decision(state).get('unit_id') else '待学',
++                               'required_concepts':state['requirements'].get(uid,[])}
++                              for uid,u in units.items()]}
++
+     cmd = args.command
+     if cmd=='doctor':
+         report = publication.doctor(course,args)
+@@ -220,6 +264,10 @@ def parser():
+             p.add_argument('--level',choices=teaching.LEVELS)
+             p.add_argument('--exam',action=argparse.BooleanOptionalAction, default=None)
+         if name=='plan':
++            p.add_argument('--course')
++            p.add_argument('--workspace-root',type=Path,default=Path.cwd())
++            p.add_argument('--file',type=Path,help='经确认的计划 JSON；按修订号安全更新')
++            p.add_argument('--expected-revision',type=int)
+             continue
+         p.add_argument('--course',required=True)
+         p.add_argument('--workspace-root',type=Path,default=Path.cwd())
+diff --git a/scripts/ui/home.css b/scripts/ui/home.css
+index e5e760c..ca9d88b 100644
+--- a/scripts/ui/home.css
++++ b/scripts/ui/home.css
+@@ -16,3 +16,19 @@
+ @media(max-width:640px){.index-shell{padding:20px 16px}.topbar-inner{gap:8px;flex-wrap:wrap}.topbar-actions{flex-wrap:wrap}.stats{grid-template-columns:repeat(2,1fr)}.toolbar input{min-width:0;max-width:100%}.filters{flex-wrap:wrap}.next-box{padding:16px}}
+ .index-shell .filter,.topbar .btn{min-height:40px}
+ .index-shell .next-box .btn{margin-top:8px}
++
++/* v5.2.0 dynamic learning plan */
++.plan-panel{margin:18px 0 22px;padding:22px;border:1px solid var(--border);border-radius:18px;background:var(--surface)}
++.plan-heading{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
++.plan-heading h2{font-size:20px;margin:2px 0 6px}
++.plan-reason{margin:0;color:var(--muted);font-size:14px;line-height:1.6}
++.plan-revision{white-space:nowrap;border:1px solid var(--border);border-radius:999px;padding:5px 10px;font-size:12px;color:var(--muted)}
++.plan-list{list-style:none;padding:0;margin:16px 0 0;display:grid;gap:8px}
++.plan-item{display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:12px;background:var(--surface-2,var(--bg))}
++.plan-unit{font-size:12px;font-weight:700;color:var(--accent);min-width:34px}
++.plan-copy{display:grid;gap:3px;min-width:0;flex:1}
++.plan-copy strong{font-size:14px}
++.plan-copy small{font-size:12px;color:var(--muted);line-height:1.45}
++.plan-status{font-size:12px;color:var(--muted);white-space:nowrap}
++.plan-foot{font-size:12px;color:var(--muted);margin:12px 0 0}
++@media(max-width:520px){.plan-panel{padding:16px}.plan-item{align-items:flex-start;gap:8px}.plan-status{font-size:11px}}
+diff --git a/tests/test_teacher_51.py b/tests/test_teacher_51.py
+index f324db1..555ec89 100644
+--- a/tests/test_teacher_51.py
++++ b/tests/test_teacher_51.py
+@@ -166,7 +166,7 @@ class TeachingTests(unittest.TestCase):
+             self.assertEqual(call('prepare',*params)['teaching']['task'],'general')
+             self.assertEqual(before,c.state.read_bytes())
+             call('sync',*params)
+-            self.assertEqual(store.read(c.state)['meta']['version'],'5.1.0')
++            self.assertEqual(store.read(c.state)['meta']['version'],'5.2.0')
+             self.assertEqual(c.get()['sheets'],state['sheets'])
+ 
+     def test_stage_metrics_and_missing(self):
+diff --git a/tests/test_v52_plan.py b/tests/test_v52_plan.py
+new file mode 100644
+index 0000000..5359a55
+--- /dev/null
++++ b/tests/test_v52_plan.py
+@@ -0,0 +1,59 @@
++"""v5.2.0 plan revision and index rendering tests."""
++import json, sys, tempfile, unittest
++from pathlib import Path
++sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
++from scripts import teacher, state_store
++
++
++class PlanTests(unittest.TestCase):
++    def setUp(self):
++        self.tmp = tempfile.TemporaryDirectory()
++        self.addCleanup(self.tmp.cleanup)
++        self.root = Path(self.tmp.name)
++        self.course = state_store.Course(self.root, "通用课程")
++        route = {"total_units": 2, "units": [
++            {"id":"U1","title":"建立基础","goal":"解释核心概念","required_concepts":["概念A"]},
++            {"id":"U2","title":"独立应用","goal":"处理新情境","required_concepts":["概念B"]}]}
++        self.route_path = self.root/"route.json"
++        self.route_path.write_text(json.dumps(route,ensure_ascii=False),encoding="utf8")
++        self.run_cli("init", "--route", self.route_path)
++
++    def run_cli(self, command, *args):
++        return teacher.execute(teacher.parser().parse_args([
++            command, "--course", "通用课程", "--workspace-root", str(self.root), *map(str,args)]))
++
++    def test_plan_read_and_home_visible(self):
++        plan = self.run_cli("plan")
++        self.assertEqual([u["id"] for u in plan["units"]], ["U1","U2"])
++        page = (self.course.public/"index.html").read_text(encoding="utf8")
++        self.assertIn("目前的学习计划", page)
++        self.assertIn("建立基础", page)
++        self.assertIn("独立应用", page)
++
++    def test_plan_update_keeps_ids_and_records_revision(self):
++        state = self.course.get()
++        changed = {"change_reason":"根据首测结果，先补充基础再进入迁移",
++                   "units":[
++                     {"id":"U2","title":"独立应用（后置）","goal":"处理新情境","required_concepts":["概念B"]},
++                     {"id":"U1","title":"基础补强","goal":"解释核心概念","required_concepts":["概念A"]},
++                     {"id":"U3","title":"迁移验证","goal":"解决陌生任务","required_concepts":["概念C"]}]}
++        path = self.root/"new-plan.json"
++        path.write_text(json.dumps(changed,ensure_ascii=False),encoding="utf8")
++        updated = self.run_cli("plan","--file",path,"--expected-revision",state["revision"])
++        self.assertEqual(updated["plan_revision"],2)
++        self.assertEqual([u["id"] for u in updated["units"]],["U2","U1","U3"])
++        self.assertIn("根据首测结果",updated["change_reason"])
++        self.assertEqual(len(self.course.get()["plan_history"]),1)
++
++    def test_stale_revision_and_removal_rejected(self):
++        state = self.course.get()
++        path = self.root/"bad-plan.json"
++        path.write_text(json.dumps({"units":[{"id":"U1","title":"只留一个","required_concepts":["概念A"]}]}),encoding="utf8")
++        with self.assertRaises(ValueError):
++            self.run_cli("plan","--file",path,"--expected-revision",state["revision"]-1)
++        with self.assertRaises(ValueError):
++            self.run_cli("plan","--file",path,"--expected-revision",state["revision"])
++
++
++if __name__ == "__main__":
++    unittest.main()

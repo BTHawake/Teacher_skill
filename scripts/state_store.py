@@ -15,7 +15,7 @@ if __package__:
 else:
     from course_paths import safe_component, course_key
 
-VERSION = '5.1.0'
+VERSION = '5.2.0'
 SCHEMA = 'teacher.skill/state/v2'
 
 

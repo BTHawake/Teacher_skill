@@ -1,7 +1,7 @@
 ---
 subject: 408 计算机学科专业基础
 type: knowledge
-version: 5.1.0
+version: 5.2.0
 ---
 
 # 408 专项教学

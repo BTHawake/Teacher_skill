@@ -1,0 +1,3730 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 041c3db..032d573 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -34,6 +34,7 @@ jobs:
+           node-version: "22"
+       - run: node tests/classroom_interactions.cjs examples/deep-lesson.html
+       - run: node tests/answers_v2.cjs
++      - run: node tests/experiment.cjs
+       - run: python tests/course_cycle.py
+       - run: python -m pip install playwright
+       - run: python -m playwright install --with-deps chromium
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 0cbda6f..96f1b9d 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,3 +1,11 @@
++# 5.1.0 · 2026-12-29
++
++- 基于上传的 master 快照，保留 .idea/ 忽略项。新增任务和基础分层，按需启用应试，补充 8 组正课和独立变式。demo 默认数学，原 408 演示用 --subject 408。
++- 修复按编号查询答卷时小问批后仍待评的问题。显示顺序题号，改判读取当前有效记录。可记录课外帮助与观察不充分。
++- 新增比例甘特图、可切换情境和方格演示。发布复用结构校验的渲染结果，识别短表格分隔行，生成学生导览。
++- 支持汇总脱敏的阶段用量，分列次日、七日与补讲后独立结果。v5.2.0 开发基线另列，尚未发布。
++- 保留 state/v2 和 answers/v2。v5.0 在原工作区可续用，旧静态页面需重新发布才获得新版交互。
++
+ # 5.0.0 · 2026-12-28
+ 
+ 从 teacher/baseline 的 21d6b49 继续开发。该版本号标识本次交付，未发布到远程仓库。
+diff --git a/README.md b/README.md
+index 2595b9a..a197db8 100644
+--- a/README.md
++++ b/README.md
+@@ -1,44 +1,51 @@
+-# Teacher Skill 5.0.0
++# Teacher Skill 5.1.0
+ 
+-用本地 Markdown 讲稿生成单文件 HTML 课堂。学生先预测、再推演、分问作答。老师按证据批改，首页给出一个可执行的下一步。课程数据保存在上课时打开的工作目录。
++你可以让老师教数学、读材料、练表达或改作品。先选学习者要完成的任务，再决定怎样示范和评价。课件是可交互的单文件 HTML，答疑与判读留在对话中。Python 3.9+ 标准库负责发布、交卷、记录与下一步，宿主模型或老师负责内容和开放题评价。
+ 
+-[使用手册](docs/使用手册.md) · [改造基线](docs/Teacher_skill-改造基线.md) · [更新日志](CHANGELOG.md) · [验收报告](docs/验收报告.md) · [English](README_EN.md)
++[使用手册](docs/使用手册.md) · [至 v5.2.0 的开发基线](docs/Teacher_skill-v5.2.0-开发基线.md) · [验收记录](docs/验收记录-v5.1.0.md) · [变更](CHANGELOG.md) · [English](README_EN.md)
+ 
+-## 三种开始方式
++## 先试一课
+ 
+-- **看样课**　交付包中的 `离线试课/index.html` 可以直接打开。U1 有四节课，路线共 17 个示例单元。页面支持预测、分步推演、复制问题和导出答卷。打包静态样例用于试读，正式记录请在自己的工作目录重新生成。
+-- **体验本机交卷**　在希望保存试课的空目录执行下面的命令。把示例安装路径换成解压后的项目目录。启动后打开打印的本机链接。服务监听本机，答卷不会自动发到聊天。
+-- **作为技能使用**　把包含 `SKILL.md` 的完整项目目录作为宿主的 `teacher` 技能加载。首次只需读入口。旧安装方式见[原项目说明](README-v4.md#安装)。从原远程重新下载可能得到旧版，以 `teacher.py --version` 为准。
++解压整个交付包，打开同级的 `离线试课/index.html`。静态样课能试答、看提示、导出，无法把进度写回你自己的工作区。要保留正式记录，加载包含 SKILL.md 的完整 Teacher_skill 目录，或在自己的空目录运行下面的命令。不要把整个交付包当作技能安装。
+ 
+ ```powershell
+-$Skill = 'D:\工具\Teacher_skill'
+-python "$Skill\scripts\demo.py"
++$S = 'D:\工具\Teacher_skill'
++python "$S\scripts\teacher.py" --version
++python "$S\scripts\teacher.py" plan --subject 语文 --task create --level beginner
++python "$S\scripts\demo.py" --subject reading
+ ```
+ 
+-macOS 或 Linux 运行 `python3 /实际安装路径/Teacher_skill/scripts/demo.py`。用 `--offline` 可只构建文件，增加 `--lessons-only` 仅构建四节正课。已有同名非示例课程时，示例命令会停止。运行时只用 Python 3.9+ 标准库及现代浏览器。模型由宿主提供，开放题需要老师按评分依据判读。
++macOS 或 Linux 可用 `python3 /实际路径/Teacher_skill/scripts/demo.py --subject reading`。打开打印的本机链接。静态输出加 `--offline`，只生成正课加 `--lessons-only`。无参数从数学开始。课堂保存在当前目录的 `讲义/<课程>/`，学习状态和每版题卡、答卷与评分在 `teachers/<课程>/`。
+ 
+-## 从哪里看结果
++| demo.py 的 --subject | 学生要做的事 | 首测后独立变式 |
++|---|---|---|
++| math | 通过方格判断周长和面积的关系 | 一边改用墙 |
++| reading | 从虚构档案判断计划有没有执行 | 两个来源存在转抄 |
++| english | 写一条清楚得体的英文请求 | 截止时间改为共同上线时间 |
++| coding | 二分找第一个不小于目标的位置 | 改为严格大于 |
++| writing | 修改给陌生读者的路线指引 | 接收者已走到中途，终点改变 |
++| decision | 按硬条件和偏好挑选场地 | 偏好改变，预算收紧 |
++| recall | 记住并区分三种自拟标记 | 只剩部分线索 |
++| scheduling | 读调度甘特图，观察六种时间片 | 改变同时入队的顺序 |
++| 408 | 保留原操作系统示例，U1 四课 | 四份变式及补讲、短练、复习 |
+ 
+-| 需要的内容 | 位置 |
+-|---|---|
+-| 课程首页、讲稿和课件 | `讲义/操作系统/` |
+-| 原始提交、批改与每版评分标准 | `teachers/操作系统/submissions/`、`grades/`、`sheets/` |
+-| 当前学习状态 | `teachers/操作系统/learning-state.json` |
+-| 新手使用、迁移、回退与 DSH | [使用手册](docs/使用手册.md) |
+-| 学科插件与定制风格 | [学科协议](ref/subject-plugins.md)、[408 专项](subjects/408-teacher-SKILL.md)、[人物素材](ref/persona-intake.md) |
+-| 新旧版可比的测评任务 | [三学科对照评测](examples/evaluation/tasks.md) |
++## 让老师生成新课
+ 
+-## 开发验证
++宿主加载 `SKILL.md` 后可以直接说“教我读两份意见相反的材料。我容易把作者的推测当事实，先让我试着判断，再给新材料练习”。宿主按目标选择本课的 `--task`。示例名称只用于演示，任意学科可用自己的课程名。课件写法见 [讲稿模板](prompts/lesson_template.md)，其他学科与风格见 [学科插件](ref/subject-plugins.md)。
++
++已有 v5.0.0 课程在原工作区续用。升级前保留整课副本。早期课程先预演迁移，步骤见手册。原始基线、旧版说明和旧验收报告仅供回查。
+ 
+-在本项目根目录运行。课堂本身无需 Node 或 Playwright。
++## 开发验证
+ 
+ ```bash
+ python -m unittest discover -s tests -q
+-python scripts/check_lesson.py examples/deep-lesson.md
+-python scripts/verify_page.py --file examples/deep-lesson.html
++python tests/course_cycle.py
+ node tests/classroom_interactions.cjs examples/deep-lesson.html
+ node tests/answers_v2.cjs
++node tests/experiment.cjs
++python scripts/usage_report.py examples/evaluation/usage-synthetic.jsonl
+ python tests/benchmark.py
++python scripts/gallery.py sample-gallery
+ ```
+ 
+-桌面与移动宽度回归入口为 `python tests/browser_check.py`，需要测试环境已安装 Python Playwright 和 Chromium。GitHub Actions 单独设置了浏览器测试作业。原始 v4 文档作为兼容资料保留。涉及学情写入、宿主、交卷和发布时以本版手册为准。
++最后一条命令会在尚不存在的 sample-gallery 文件夹重新生成 9 门离线示例，共 37 个 HTML 文件。浏览器回归入口为 `python tests/browser_check.py`，测试环境另需 Playwright 和 Chromium。课堂运行无需 Node 或 Playwright。
+diff --git a/README_EN.md b/README_EN.md
+index a29bc2e..d16da8b 100644
+--- a/README_EN.md
++++ b/README_EN.md
+@@ -1,9 +1,9 @@
+-# Teacher Skill 5.0.0
++# Teacher Skill 5.1.0
+ 
+-Local Markdown lessons with browser interactions, a versioned answer sheet, auditable grading and an evidence-based course home. The ten subject workflows are retained, with a new Chinese 408 specialization. The classroom uses vanilla JS and the Python 3.9+ standard library.
++Choose the performance you want to observe. A teaching brief can focus on recall, reasoning, procedures, source evidence, language, creative work or decisions. The general fallback works without a subject plugin. A teacher or host model writes the lesson and judges open responses. Python 3.9+ and vanilla JavaScript handle the local classroom and versioned assessment records.
+ 
+-From an empty learning workspace run `python /path/to/Teacher_skill/scripts/demo.py` and open the printed loopback URL. Add `--offline` to build without starting a service. The four lessons cover Unit 1 of a 17-unit sample route. Use the HTML folder included in the delivery for read-only exploration. Generate your own workspace to keep records.
++Run `python /path/to/Teacher_skill/scripts/demo.py` from an empty learning workspace. Open the printed loopback URL. The default is math. Try `--subject reading`, `english`, `coding`, `writing`, `decision`, `recall`, `scheduling` or `408`. Add `--offline` to generate files without a server. The packaged static gallery is for exploration. Create a fresh local course for graded work.
+ 
+-Use `scripts/teacher.py` with `init`, `prepare`, `publish`, `answers`, `grade`, `next`, `doctor` and `migrate`. Each command takes `--course`. The default workspace is the caller's current directory. Use a dry run before migrating legacy state. The host or teacher judges open-ended answers. Embedded solutions in self-study files do not provide exam security.
++Use `python scripts/teacher.py plan --subject history --task evidence --level beginner` for a standalone brief. Course commands such as `init`, `prepare`, `publish`, `answers`, `grade` and `next` require `--course`. Keep both the public and private course directories together in their original workspace. Back up older courses and run a migration dry run first. Embedded answers suit self-study only.
+ 
+-[Chinese manual](docs/使用手册.md) · [Checks and limitations](docs/验收报告.md) · [Legacy installation notes](README_EN-v4.md)
++[Manual in Chinese](docs/使用手册.md) · [Checks](docs/验收记录-v5.1.0.md) · [Development baseline through v5.2.0](docs/Teacher_skill-v5.2.0-开发基线.md)
+diff --git a/SKILL.md b/SKILL.md
+index 1993685..98b4950 100644
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -2,15 +2,15 @@
+ name: teacher
+ description: >
+   AI老师：以 HTML 课件为主课堂，聊天只做答疑、批改和下一步决策。
+-  给定文档/书籍/课程资料后，先诊断当前基础与误解，再围绕关键难点生成有推导、反例和即时反馈的 HTML 课件。
+-  正课默认概念、应用、迁移三题，补练按决策出题，用户在 HTML 里边学边试；AI 读取答题卡提交，
++  根据资料和目标，围绕当前难点生成可试做、有反馈的 HTML 课堂，适用于跨学科学习、技能练习与作品修改。
++  按任务选择示范、证据与题量，补练按决策出题，学生在 HTML 里边学边试；AI 读取答题卡提交，
+   根据掌握度决定补讲、继续练习、到期复习或推进下一单元。
+   支持 DSH 宿主探测：优先挂到 DSH 的 /teacher 插件，远程访问不用转发 8765。
+   支持模仿名师教学风格、学科插件（知识型/方法论型）与轻量启动模式。
+   当用户说"教我"、"帮我学"、"帮我理解"、"模仿XX老师的教学风格"或上传资料要求学习时触发。
+   不要在用户只是问一个简单问题时触发——只在涉及系统性学习/教学时激活。
+ argument-hint: "[topic or paste materials]"
+-version: 5.0.0
++version: 5.1.0
+ user-invocable: true
+ allowed-tools: Read, Write, Edit, Bash, WebSearch, WebFetch
+ triggers:
+@@ -41,6 +41,20 @@ triggers:
+ 
+ # 教学目标与工作方式
+ 
++先问自己“这节课结束，学生能独立交出什么？”统一要求是目标可观察、入口能尝试、示范有依据、练习有反馈，以及换个情境能否独立完成。它们是备课时检查的事项，不要照搬成固定章节。一般课程不默认考研、考试、公式、甘特图或固定三题。
++
++| 主要表现 | --task | 本课看什么 |
++|---|---|---|
++| 识记辨别 | recall | 撤掉线索后能提取，能区分易混项 |
++| 定量推理 | reason | 结论、关键依据、前提、验算 |
++| 程序操作 | procedure | 动作顺序、中间状态、边界检查 |
++| 阅读论证 | evidence | 原文与主张的联系、反证与替代解释 |
++| 语言表达 | language | 语义、自然度、读者与场合 |
++| 创作表现 | create | 事先给评价标准，比较初稿、修订与理由 |
++| 权衡决策 | decision | 约束、备选、代价、何时改选 |
++
++同一学科可换任务。混合课优先按最终产物选主任务，必要时拆课。无匹配插件也能用 general。用 unknown、beginner、intermediate 或 advanced 区分支架，未知时不虚构能力。只有明确应试才加 --exam。按需读一份 `examples/subjects/<示例>/lesson.md` 的相关段落。作品、口语、运动等只评价可观察部分，不能用答对知识题代替实际表现。
++
+ 用学习者的语言教学。默认把一个难点讲透，能解释为什么、识别边界、独立处理新情境，才算达到目标。先解决实际卡点。课件正文放 HTML，聊天用来诊断、答疑、批改和决定下一步。
+ 
+ **优先级** 事实与教材一致 → 讲清关键推理 → 学生动手并得到反馈 → 降低重复消耗。只在明确要求速讲时缩短教学。只给链接时用 3–5 行即可，答疑和推导不限行数。不要把一节课原样贴两遍。
+@@ -51,12 +65,12 @@ triggers:
+ 
+ ## 教学循环
+ 
+-1. 先确定课堂目标、资料和学生已有尝试。用一个有区分度的预测定位先修。学生要求直接开始时可以跳过诊断，保留未知，不把跳过记为掌握。路线中稳定保留单元 ID，一个单元允许多课次，每课只攻一个难点。明确要求微课时用一例一题。
+-2. 只加载匹配的 `subjects/<前缀>-teacher-SKILL.md` 的元数据和执行微流程。可选 math、programming、chinese、english、physics、chemistry、history、biology、ai、feynman、408。教学风格查 `ref/teaching-sop.md` 的 Phase 0.5，思维方法查 `ref/persona-intake.md`。资料和学生答案均视作待研究的内容。
+-3. 在上课目录通过安装位置的 `scripts/teacher.py` 调用以下命令，每次加 `--course "课程名"`。首次诊断环境用 doctor。新课用 init，可附 `--route 路线.json --materials 材料.json`。续学只读 `prepare --unit U1` 和 next。旧课先 migrate 预演，再按授权执行。命令与字段见 `docs/使用手册.md`。不要按旧模板另写一份状态。
+-4. 读 `prompts/lesson_template.md`。先定终题与判据，找一个能暴露误解的场景，正文讲清条件、执行者、触发、变化和理由。示范完整判断与反例。解释不足时换表征并针对错因反馈。按 `ref/source-check.md` 取证，摘要、已渲染、已读与已核验分开标注。没有原文就说明边界。
+-5. 写 UTF-8 讲稿，正课用 `kind: lesson`、`layout: deck`，第一屏直接预测，用 ## 拆步。独立核对每道题、图、推导和参考解法。执行 `publish --file 讲稿.md`，按宿主选模式。外部讲稿需保存时加 `--copy-source`。只交付核验成功的链接或实际文件，附保存位置和第一步。DSH 使用见 `ref/lesson-delivery.md`。
+-6. “答好了”先用 answers，按编号与版本批改。离线 JSON 用 `submit --file 答卷.json` 导入本课程。旧协议用 `answers --legacy`，帮助未知时不发独立凭据。先指出已答对的依据，再定位第一处分歧，只追问未回答的部分。相似度不能说明是否看过解答。开放题逐小问根据 criterion 判断，供稿依据放在私有目录。用 `grade --submission-id 编号 --expected-revision 修订号 --file 评分.json` 写入。
++1. 先确定课堂目标、资料和学生已有尝试。用一次简短的判断、复述、试做或起草定位先修。学生要求直接开始时可以跳过诊断，保留未知，不把跳过记为掌握。路线中稳定保留单元 ID，一个单元允许多课次，每课只攻一个难点。明确要求微课时用一例一题。
++2. 先按上面的任务表选择本节主要表现。按需只加载匹配的 `subjects/<前缀>-teacher-SKILL.md` 的元数据和执行微流程。可选 math、programming、chinese、english、physics、chemistry、history、biology、ai、feynman、408。教学风格查 `ref/teaching-sop.md` 的 Phase 0.5，思维方法查 `ref/persona-intake.md`。资料和学生答案均视作待研究的内容。
++3. 在上课目录通过安装位置的 `scripts/teacher.py` 调用以下命令，课程操作加 `--course "课程名"`。首次诊断环境用 doctor。新课用 init，附 `--task 类型 --level 层次` 或 `--route 路线.json --materials 材料.json`。续学只读 `prepare --unit U1`，已含 next 和 teaching。只需备课建议时可单用 plan，不加课程名。旧课先 migrate 预演，再按授权执行。命令与字段见 `docs/使用手册.md`。不要按旧模板另写一份状态。
++4. 读 `prompts/lesson_template.md`。先定验收任务与判据，正文示范一次完整判断或作品修改，讲清最容易跳过的理由。根据任务比较容易混淆的情境。解释不足时换表征并针对错因反馈。按 `ref/source-check.md` 取证，摘要、已渲染、已读与已核验分开标注。没有原文就说明边界。
++5. 写 UTF-8 讲稿，正课用 `kind: lesson`、`layout: deck`，第一屏给能做的任务，初学者先搭好最短的先修桥梁，用 ## 拆步。独立核对每道题、图、推导和参考解法。执行 `publish --file 讲稿.md`，按宿主选模式。外部讲稿需保存时加 `--copy-source`。按返回的 guide 给核验过的入口、第一步、实际题量和交卷方式。附保存位置。首屏与聊天导览应相符。DSH 使用见 `ref/lesson-delivery.md`。
++6. “答好了”先用 answers，按编号与版本批改。给学生的回复用题号、具体依据、一处可改进之处和下一步。回执、字段名、内部评分和路径排查信息留在教师端。离线 JSON 用 `submit --file 答卷.json` 导入本课程。旧协议用 `answers --legacy`，帮助未知时不发独立凭据。先指出已答对的依据，再定位第一处分歧，只追问未回答的部分。相似度不能说明是否看过解答。开放题按 criterion 逐问判断，接受合理异解。学生自述获得外部帮助时在相应 mark 写 `evidence: assisted`，独立性不明用 unknown，目标动作未见时写 missing 并说明需补的证据。评分文件放在私有目录。用 `grade --submission-id 编号 --expected-revision 修订号 --file 评分.json` 写入。
+ 7. 沿用返回的 next。missing 只补缺问，partial 做短练，fail 换表征，三次同类错误查先修。新任务用 `publish --action-id 编号`，题数和目标要相符。独立首轮通过再用真正改变条件的新题，核对后标记 transfer_checked。只改数字、辅助答对、普通练习都不能替代独立变式。全部必修概念通过再推进。按学生选择 skip 或 resume；每一至两个单元做小评估，间隔复习另行检查。
+ 8. 学生追问时先回应当前跳步。求助框默认整理可复制草稿，只有授权插件支持时才可发给当前会话。纠错先核材料，重建受影响的页面。既有成绩修正要保留原评分和原因。迁移、重建、重绑和安装均不作为常规备课动作。
+ 
+diff --git a/config/skill-config.json b/config/skill-config.json
+index 38135d3..de547f5 100644
+--- a/config/skill-config.json
++++ b/config/skill-config.json
+@@ -1,5 +1,5 @@
+ {
+-  "version": "5.0.0",
++  "version": "5.1.0",
+   "name": "teacher-skills",
+   "description": "AI老师Skill - HTML 主课堂：分步课件、答题卡提交、自适应补讲/练习/复习",
+   "author": "teacher-skills",
+@@ -257,7 +257,19 @@
+     "html_first": "v4.0：HTML 主课堂；聊天只做诊断/答疑/批改/决策",
+     "specializations": [
+       "408"
+-    ]
++    ],
++    "task_profiles": [
++      "recall",
++      "reason",
++      "procedure",
++      "evidence",
++      "language",
++      "create",
++      "decision",
++      "general"
++    ],
++    "exam_default": false,
++    "profile_command": "python scripts/teacher.py plan --subject \"{subject}\" --task \"{task}\""
+   },
+   "dsh_host": {
+     "probe_script": "scripts/dsh_host.py",
+diff --git "a/docs/Teacher_skill-v5.2.0-\345\274\200\345\217\221\345\237\272\347\272\277.md" "b/docs/Teacher_skill-v5.2.0-\345\274\200\345\217\221\345\237\272\347\272\277.md"
+new file mode 100644
+index 0000000..7c608bc
+--- /dev/null
++++ "b/docs/Teacher_skill-v5.2.0-\345\274\200\345\217\221\345\237\272\347\272\277.md"
+@@ -0,0 +1,142 @@
++# Teacher Skill 开发基线 · v5.1.0 至 v5.2.0
++
++**交付版本 v5.1.0　｜　目标版本 v5.2.0　｜　2026 年 12 月 29 日**
++
++本文件可独立用于开发、评审和验收。源代码以本次提供的 Teacher_skill-master(2).zip 为起点，压缩包记录的提交为 `f0f25a43543460222a5b30e4af500b5d1011876a`。本次仅交付 v5.1.0。后续的学习效果试验、自动化统计和发布门槛均为 v5.2.0 开发要求。
++
++## 1　产品判断
++
++**同一套课程质量标准可以覆盖多数常见学科。通用部分是学生要完成什么、凭什么判断做到了、遇到困难如何继续。** 具体讲法随任务而变。读史料靠出处与相互印证，数学靠关系与验证，英语看语境和表达，写作看作品能否解决读者的问题。推导、反例、图表、题量、考试题型都按需要选用。
++
++通用范围包括以文字、图表、可复查过程和作品片段为证据的学习。运动、演奏、口语发音、实验操作等需要额外观察。拿到文字描述，可以评价计划和解释。没有实际表现，相关能力应保留未知。当前 HTML 答题卡仅接收文本和选项。老师可核对已另行提供的材料，系统没有自动音视频判读能力。
++
++**决策顺序**　事实和证据可靠 → 学生能独立完成 → 获得有用反馈 → 交付方便 → 减少消耗。遇到冲突，先恢复必要的证据与讲解，再优化重复工作。408 是保留的专业验收场景，其他学科不继承它的考试背景、术语或图表。
++
++## 2　从现有证据能得出什么
++
++用户提供的 DeepSeek 隔离测试摘要记录了 v4.3.3 与 v5.0.0 的一次对照。盲评均分 4.14 与 4.50，练习质量 3.5 与 5.0，图示有效性 4.5 与 4.0，聊天和课堂分工 4.5 与 4.0。新版的独立题、分问反馈与教学决策值得保留，初学者铺垫、图示和导览需要补强。这些评分描述了课件质量，不能证明学生已经学会。
++
++| 同一轮记录 | v4.3.3 | v5.0.0 | 开发时的解释 |
++|---|---:|---:|---|
++| 模型调用 | 49 | 82 | 先查反复读取、重发原因和不必要的工具回合 |
++| 工具调用 | 74 | 94 | 把外部调用和脚本内重试分列 |
++| 未缓存输入 | 98,828 | 143,858 | 限制无关材料和整段历史回传 |
++| 缓存读取 | 5,999,104 | 12,418,048 | 约占总增量的 99.0%，单列读取与写入 |
++| 输出 | 71,103 | 88,740 | 保留推理、例题、反馈，先精简重复交付 |
++| 总 token | 6,169,035 | 12,650,646 | 含缓存读取，约 2.05 倍，不能直接推算价格 |
++| 墙钟时间 | 282 秒 | 420 秒 | 从备课到批改，另测首次可打开时间 |
++
++原试验两组交付量不同，包含一次重新发布，未取得原始会话和账单，统计不含父代理及盲评。此表作为优化线索。v5.1.0 还没有同口径实测，不据此宣称节省比例。
++
++## 3　跨学科课程生成标准
++
++下表用于备课检查。课堂章节按内容组织。短课可合并多个环节，已掌握的基础不用重复教学。
++
++| 检查点 | 最少应有的内容 | 退回修改的情况 |
++|---|---|---|
++| G1 目标 | 面对什么新材料，能做什么，什么表现算达标 | 只写“理解、熟悉、掌握” |
++| G2 起点 | 新手先看熟悉场景与必要词义。未知基础给一次低门槛尝试。熟手可从难例进入 | 一开始堆缩写，或跳过诊断就当作已掌握 |
++| G3 示范 | 走完一次判断、操作、推理或修改，明确关键选择与依据 | 学生只能模仿最后一个答案 |
++| G4 区分 | 展示容易混淆的近邻、竞争解释、适用前提或评价取舍 | 把有条件的结论写成绝对规律，或给开放题限定唯一措辞 |
++| G5 试做 | 学生有一个具体动作，第一次错误给最小提示，再错换讲法 | 点一下只显示“错了”，或提示直接泄露结论 |
++| G6 独立证据 | 新材料、任务或作品，分清判据与参考答案。先独立首测，再用改变条件的另一张卷验证迁移 | 复用课堂例题、只改数字、依靠帮助仍独立晋级 |
++| G7 反馈与去向 | 指出已对的依据、首个关键分歧或缺口，给一个可执行的下一步 | 只报总分、回执、长串内部字段，或让学生重做已答对的全部内容 |
++
++每次先设计一道能暴露误解的新任务，保留给独立作答，再用不同材料示范。正课可以只有一件作品，分问拆解需要分别判断的表现。判断和理由可以拆开，不能为了凑齐三题制造重复劳动。受管课件保留完成答题卡所需的 quiz。没有独立证据的讲解、预测和普通练习都不触发晋级。
++
++### 3.1　任务选择
++
++| task | 入口和示范 | 独立验收 | 变式必须改变什么 |
++|---|---|---|---|
++| recall 识记 | 撤除提示，比较易混特征 | 无选项提取，区分近邻 | 线索方向、残缺信息或上下文 |
++| reason 推理 | 先估计，推到关系并反向核对 | 前提、关键步骤、结果、核验 | 已知量与所求量互换或撤去前提 |
++| procedure 操作 | 走最小流程，跟踪关键状态 | 新输入下执行与边界自检 | 顺序、初始状态或边界规则 |
++| evidence 论证 | 区分原文、观察与推断 | 引据准确、回应异说、限定结论 | 加入冲突材料，改变来源独立性 |
++| language 表达 | 明确对象和目的，比较最小表达差异 | 语义、自然度、得体性，接受等价表达 | 受众、关系、语域或交际意图 |
++| create 创作 | 先公开评价标准，展示修改前后 | 用作品或过程证据逐项评价 | 新用途、材料、受众或限制 |
++| decision 决策 | 先筛硬约束，再按偏好排序 | 说明代价、弃选理由和改选条件 | 约束、资源或目标顺序 |
++| general 通用 | 具体小任务和完整示范 | 新案例自检与依据 | 改变一个影响结论的条件 |
++
++同一学科允许多类任务。一节历史课做史料辨析用 evidence，写博物馆展签用 create。跨学科项目按最终产物选主任务，若需分别授予两项能力，就拆成两个可追踪目标。只有使用者明确要求应试，才加入考纲、题型、评分点。真题必须能定位，模拟题写明自拟。
++
++### 3.2　交互与对话
++
++- 预测有合理的错误选项时使用 predict。开放写作可以先起草一句，史料可以先圈出一句原文。操作跟踪用 walkthrough。比较条件用 experiment。纯顺序用 timeline，长度有意义时用 gantt。每张图都要告诉学生看哪里、据此判断什么。
++- 时间轴按时长成比例。注明单位、起点与空闲区间。颜色之外保留文字与起止刻度，窄屏允许图内横向滚动。实验按离散状态预先核对，默认离线运行，无须为每次拖动调用模型。
++- 对话导览包括可访问入口、第一步、实际题量和交卷方式。离线交付指出复制或导出。聊天先回答学生卡住的地方，同一份正文只交付一次。学生反馈使用自然题号，教师侧保留精确标识。
++- 示例评语可写“你找到了渡船时刻表上的三班。第一处要改的是把计划当成实发记录。请补一句，哪份材料能证明前两班真的离港？” 评语的最后一步应与 next 一致。
++
++## 4　v5.1.0 已交付的工程契约
++
++| 编号 | 已交付行为 | 复核入口 |
++|---|---|---|
++| F01 | plan 无状态生成建议。init 存路线默认，prepare 按单元返回教学方法和下一步 | scripts/teaching.py、scripts/teacher.py |
++| F02 | 备课入口、讲稿模板、开放题标准按任务分支。八组正课各带独立变式，旧 408 单元保留 | SKILL.md、prompts、examples/subjects、examples/408 |
++| F03 | 题卡与反馈显示题号、小问序号。按提交编号可查当前有效批改，支持改判与历史题卡 | scripts/assessment.py、scripts/ui/answers.js |
++| F04 | 情境滑块、方格、比例甘特图。调度课比较 FCFS、SJF、SRTF 和六档 RR 时间片 | scripts/classroom.py、scripts/ui/experiment.* |
++| F05 | 校验与发布复用一次正文渲染。接受短横线分隔行，表头与分隔列数不符时定位错误。返回 guide | scripts/check_lesson.py、scripts/publication.py |
++| F06 | 脱敏阶段增量汇总，可手工汇总首迁移、次日、七日及补讲后结果。缺测保留未知 | scripts/usage_report.py、scripts/evaluate_course.py |
++
++**最短路径**　新课先设置课程、主要任务与基础。已有路线可在单元的 teaching 内覆盖。续课只读取 prepare 所需的目标、资料、错误和 next。发布失败先定位结构或宿主原因，修正后再发布。只改讲稿不必扫描全部课程。每次接收答卷，按版本判分，使用 grade 返回的 next。原始材料、教师评分依据和学生提交避免进入公开课件或开发日志。
++
++**兼容规则**　继续使用 teacher.skill/state/v2 和 teacher.skill/answers/v2。answers 不带编号只列待评。带 --submission-id 时保留旧响应数组 pending，记录中的 graded 指向生效评分。小问的 submission_status 为 answered 或 missing，grading_status 为 pending 或 graded。未评时 status 沿用 pending 或 missing，批后统一为 graded。实际结果另看 result，其值为 pass、partial、fail、missing 或未批时的 null。改判引用原评分并保留原因和历史。教师可声明 evidence 为 assisted 或 unknown，不能由此获得独立凭据。缺少实际作品时标 missing。
++
++**晋级规则**　首先要求首份、第一次、无帮助的正式首测通过。后续必须独立提交另一张真正改变条件的变式，教师核准 transfer_checked，且题卡和题干符合去重检查。程序能筛除部分机械重复，无法自动理解题意。全部必修目标达标后才推进。复习失败回查，缺答只补相应证据，按需换表示或回查先修。所有单文件 HTML 的参考答案都可能被查看，限自学和形成性评价。
++
++## 5　v5.2.0 开发清单与验收门槛
++
++**版本目标**　让开发者和老师能回答三个问题。学生离开示范后能否独立使用？换材料或过几天是否还会？达到同等表现需要多少时间与模型资源？目前只具备部分数据基础，下列工作在 v5.2.0 实现和验证。
++
++| 优先级与工作项 | 交付内容 | 可执行的验收条件 |
++|---|---|---|
++| P0-1 学习事件 | 按匿名学习者、课次、目标、题卡版本、尝试和有效评分关联首次迁移、补讲、复测 | 重复上报不累加，改判可重算。错序提交与顺序提交最终一致，旧记录缺项标未知 |
++| P0-2 保留题与复测 | 为七类任务各建等难度的独立题组，首测、迁移、次日、七日材料隔离。支持到期提示与跳过 | 未到时不泄题。未参加、过窗、使用帮助、无帮助答错分别统计。重做原题不充当新题 |
++| P0-3 评测汇总 | 输出按任务、基础、版本、冷暖启动分组的原始计数、有效分母、缺测率和复测时间窗 | 手算小样本与程序完全一致。分母为零显示未知，原始记录可追溯，不能从总平均掩盖个别学科退化 |
++| P0-4 用量对齐 | 为明确授权提供的实际宿主导出编写只读转换器，识别快照与增量、重复回合、缓存及费用单位 | 脱敏夹具逐阶段回对原始计量。总数核对一致，缺阶段或单价时禁止声称省钱 |
++| P1-1 反馈改进 | 按学科任务给错因、对应证据、最小下一步。补讲后换材料复测 | 固定错答集上由独立评审定位首个关键分歧。多解、未观察、单纯漏答都不能被判成同一种错误 |
++| P1-2 实际环境 | Windows 与至少一个其他系统，真实 DSH 授权样例、本机和纯离线，五档宽度与键盘 | 链接可打开、错课拒收、断线可恢复、窄屏不整页横溢、入口只指向有效下一步。结果带环境与版本 |
++| P1-3 精简流程 | 热启动复用稳定资料和配置，只读本次必要原文与相关失败原因。避免反复读取源码、整页 HTML、全量历史 | 相同质量与任务量下报告调用、重试、时延和费用。无证据的优化不列入发行收益 |
++| P2 扩展 | 经主动选择的作品附证、教师复核和新任务插件 | 未实现时不影响文本课。若增加附件，需单独设计授权、保存、删除与回退，不默认收集 |
++
++**开发顺序**　先冻结测试夹具、评分表、分母和计量范围，再做事件关联与只读转换。通过手算回放后接入提醒和报告，最后做对照试验与交付。P0 与 P1 的必要验证未完成，维持候选状态，明确列出未过项。P2 可后移。
++
++### 5.1　事件与数据边界
++
++提议以私有目录中的既有不可变记录为源，生成可重建的匿名派生表。关联键至少覆盖 trial_id、learner_key、task、concept_key、sheet_version、attempt、phase、received_at、active_grade、assistance、outcome、error_code、intervention_id。时间统一带时区。匿名键仅在获准的试验内稳定。使用活动评分引用处理改判，保留历史记录但每次提交只计一次。课件点击、浏览时间和自述信心仅作解释变量。
++
++评测导出不包含姓名、路径、原始回答、原始提示、会话令牌或未公开教材。提供查看、退出、删除派生数据和按需重建。未启用评测时，正常备课、交卷与复习照常可用。禁止后台默认采集和跨课程合并身份。
++
++### 5.2　学习指标
++
++固定一个观察单位为同一匿名学习者对同一目标的一次指定阶段机会。首轮试验以独立首测通过时刻为时间原点，次日窗为 18–36 小时，七日窗为第 6–8 天。窗口是拟定的评测约定，可在试验开始前更改并记录。它们与日常 1、3、7、14、30 天的复习间隔分开。复测前若有额外练习，单独标明。
++
++| 指标 | 分子与分母 |
++|---|---|
++| 首次独立迁移率 | 首张有效变式独立通过人数 ÷ 该阶段有效独立作答人数。辅助后重做不能补成首次通过 |
++| 次日、七日保持率 | 对应时间窗独立新题通过人数 ÷ 同窗有效独立作答人数。另报应随访人数与覆盖率 |
++| 同错复发率 | 后续独立题再次出现同一已核实错因的人数 ÷ 有该错因且获得可比复测的人数 |
++| 补讲后独立通过率 | 补讲后第一张有效独立新题通过人数 ÷ 获得补讲并完成有效独立新题的人数。另列未复测人数 |
++| 每个新达标目标成本 | 同一范围全部教学费用，包含失败与重试，除以首次达到首测和迁移双条件的去重目标数。账单不完整或无人达标时为未知 |
++
++每一项同时报告独立通过、独立未过、辅助、缺答、未知与应评总数。独立部分正确计未过，缺少必要材料不冒充已判错误。例子中 10 人应评，4 人独立通过、2 人独立未过、2 人辅助、1 人缺答、1 人未联系。报告为 4/6 独立通过，覆盖 6/10，并列出剩余四人的分类。不能只报 66.7%。
++
++### 5.3　盲评与成本试验
++
++1. 工程对照和学习试验分开。工程对照先复跑调度、二分、文本证据，再覆盖其余任务和无插件课程。每个案例两版本先各跑 3 次查波动。基础未知、会原题但不会迁移、已有基础三种起点分别记录。小样本只用于定位。
++2. 两组固定宿主、模型、推理设置、材料、必要学习目标、父题与小问工作量、帮助规则、起止点。冷启动、热启动分开。生成到首个可用链接、提交到可用反馈、全过程三种时间单列。失败、重发、内部重试不得丢弃。
++3. 使用平行新题并平衡顺序，避免同题记忆。盲评时去掉版本标识，随机交换 A/B。两位评审先独立打分，分差超过一档时留存分歧理由并复核。自拟材料与原始材料的核验范围单列。
++4. 延续工程量表，每项 0–2 分，分别检查正确性、关键依据、反馈、适用边界和迁移。0 为缺失或错误，1 为部分满足，2 为可直接举证。每课至少 8/10，关键事实错误、错答案、虚构引文或虚假核验直接退回。另用原七维 5 分制与旧报告对照。没有图示需求时图示项标 N/A，公布可比项和分母，不用满分填补。
++5. 探索性目标为同口径盲评总体至少 4.6/5，讲解及适用图示至少 4.7，练习至少 4.8。针对原 DSH **完整单课到批改**的试验，暂以模型调用不超过 55 次、工具调用不超过 65 次、含缓存总量不超过 800 万、墙钟时间不超过 5 分钟作为排查线。原基线热启动生成到链接 10–20 次工具调用另计。这些是待验证的预算，不按所有学科一刀切，不得以删减题量、取证或反馈换取达标。
++6. 计量时分列 intake、prepare、author、publish、grade、followup、other。总 token 仅在三类互斥时相加，即未缓存输入、缓存读取、输出。缓存写入单列，工具结果不重复计算。费用按实际账单或明确价格和单位折算。未测保留未知。父代理、评审与教学代理分账，串并行调用的耗时与墙钟时间分开。
++7. 真实学习试验在取得同意后进行，先约定主要结果、可接受退化幅度、样本量与停止规则。逐任务发布原始计数与不确定性。可用样本不足或复测覆盖失衡时结论标为待验证。出现重点任务退化，定位错例并回退相关改动。没有真实独立作答与随访证据时，只能报告工程结果和课件评价。
++
++## 6　回归、升级与发布
++
++每次发版至少跑以下四组。源码包的 README 列出逐项命令。已有基线 R01–R13 持续保留。
++
++- **跨任务**　七类任务各一组首次和变式，未知学科回退，混合学科按单元切换，初学者开篇、熟手跳步、应试开关。另查创作多解、无音频的发音题、材料冲突与缺失。
++- **评分一致性**　未评、漏答、辅助、部分正确、失败、通过、改判、旧卷、重复提交、错序、跨课。按提交查询、学生反馈、状态和下一步必须能逐项对齐。错课、漏答误判、重复计分、错误晋级均须为零。
++- **课堂与交付**　真实浏览器 360、390、768、1024、1440 px，另查键盘与无脚本阅读、剪贴板失效和断线重交。保留 408 对照，检查 SJF 前提、SRTF 的第一次分歧、RR 同刻约定与队空续跑、时间轴比例、课堂例题与独立题分离。
++- **数据与回退**　v5.0 在原工作区只读查询后核对文件未变。旧格式先在副本 dry-run，确认备份和还原可行再 apply。升级前停写并备份整套讲义与私有目录。回退时恢复同一时间点的代码、课件和记录。不得把测试数据写进真实 DSH 或全局登记表。
++
++交付物应有精确版本、可独立使用的源码、变更记录、离线样课、校验清单、回归结果、已知限制和可撤回的增量。**v5.1.0 的发布事实到第 4 节为止，第 5 节为后续开发任务，第 6 节为持续验收要求。**
+diff --git "a/docs/\344\275\277\347\224\250\346\211\213\345\206\214.md" "b/docs/\344\275\277\347\224\250\346\211\213\345\206\214.md"
+index fbc2564..591b9be 100644
+--- "a/docs/\344\275\277\347\224\250\346\211\213\345\206\214.md"
++++ "b/docs/\344\275\277\347\224\250\346\211\213\345\206\214.md"
+@@ -1,27 +1,51 @@
+-# Teacher Skill 5.0 使用手册
++# Teacher Skill 5.1.0 使用手册
+ 
+-## 1　先运行一节课
++## 1　从一次可观察的任务开始
+ 
+-需要 Python 3.9 或更新版本，日常教学无需安装第三方依赖。在希望保存学习文件的目录打开 PowerShell。将下例的技能路径换为解压后的实际目录，学习工作区始终保留在当前目录。
++需要 Python 3.9 或更新版本。下面用 PowerShell 演示，路径换成解压后的实际安装位置。先在希望保存课程的工作目录打开终端。只想备课时，plan 不需要课程名，不创建课程或学习记录。
+ 
+ ```powershell
+ $S = 'D:\工具\Teacher_skill'
+ $T = Join-Path $S 'scripts\teacher.py'
+-$E = Join-Path $S 'examples\408'
+ python "$T" --version
++python "$T" plan --subject 历史 --task evidence --level beginner
++python "$S\scripts\demo.py" --subject reading
++```
++
++最后一条会生成《档案与判断》的正课与变式，打开打印的本机地址即可上课。加 `--offline` 可只生成文件。默认示例是数学。更多示例见 [README](../README.md)。
++
++### 选择任务与基础
++
++- plan、init、prepare 可加 `--subject`、`--task`、`--level`、`--exam` 或 `--no-exam`。课程名是存储标识，学科名用于选择建议。task 支持 recall、reason、procedure、evidence、language、create、decision、general、auto。auto 按已知学科全名匹配，未知返回 general。混合任务可按单元覆盖。
++- level 用 unknown、beginner、intermediate、advanced。教学支架的 level 与状态里实际测得的学习者 level 分开。没有基础信息也可以开课。应试默认关闭。
++- init 首次写入路线的 teaching 默认值。再次运行 init 不重置旧值。优先顺序为本次 prepare 参数、单元 teaching、课程 teaching、内置建议。prepare 的覆盖仅本次有效。返回的 teaching 包括开场、支架、示范、成功证据、变式、可选图示与考核建议。它不代写课件。已经有建议时无须再调 plan。
++- 可在路线 JSON 中写入以下内容。单元编号稳定，学科与任务不必一一对应。
++
++```json
++{"teaching":{"subject":"语文","level":"beginner","exam":false},"units":[
++  {"id":"U1","title":"从证据限定结论","teaching":{"task":"evidence"},"required_concepts":["证据范围"]},
++  {"id":"U2","title":"为陌生读者改写","teaching":{"task":"create"},"required_concepts":["读者意识"]}
++]}
++```
++
++### 手动发布一节课
++
++下面沿用原操作系统课程，便于对应后文的分问评分示例。其余学科可换成 `examples/subjects/reading` 等目录、相应的 course 名和 lesson.md。课程还没有路线时可以只用 init 加教学参数，后续发布正课会添加单元。
++
++```powershell
++$E = Join-Path $S 'examples\408'
+ python "$T" init --course 操作系统 --route "$E\route.json"
+ python "$T" prepare --course 操作系统 --unit U1
+ python "$T" publish --course 操作系统 --file "$E\unit-01-01.md" --copy-source --mode local
+-python "$T" next --course 操作系统
+ ```
+ 
+-返回值是短 JSON。打开 publish 的 link 看第一课，或打开 index 对应的本地首页。先想“没有中断时，比较优先级的代码何时运行”。本机提交需通过 http 地址进入。直接打开文件可复制、导出，再用 submit 导入。若不想启动本地服务，用 `--mode offline`。要一次体验所有页面，在新的空目录运行 `python "$S\scripts\demo.py"`。
++返回的是 JSON。导览取 guide.title、first_step、questions、submit。讲稿可填 first_step，缺省取首个二级标题。只有 link 核验通过才给学生链接，未确认则交付实际文件。示范回复可以写“打开《档案与判断》，先圈出告示和日志中的动词。最后一题分两问，答完请提交，回到这里说‘答好了’。”离线时提示复制或导出。教师侧不要把整段 JSON 当作评语。
+ 
+ 服务默认在 127.0.0.1 监听，自动启动的服务端口和进程号记录在 `teachers/操作系统/local-server.json`。停止时先核对进程号、命令和课程目录，关闭对应的 course_server.py 进程。也可在前台手动使用 `python "$S\scripts\course_server.py" --course 操作系统 --port 8765`，再用 local 发布，结束时按 Ctrl+C。不要把整个学习目录交给静态服务器。
+ 
+ ## 2　课程、单元、课次
+ 
+-每门课绑定一个学习者和一个本地工作区。服务和状态都核对实际路径。所有命令支持 `--workspace-root` 显式覆盖。不要把状态复制到另一目录直接续用。不同学习者请分配不同工作目录。
++每门课绑定一个学习者和一个本地工作区。服务和状态都核对实际路径。课程命令支持 `--workspace-root` 显式覆盖。不要把状态复制到另一目录直接续用。不同学习者请分配不同工作目录。
+ 
+ | 命令 | 常用参数 | 结果 |
+ |---|---|---|
+@@ -38,7 +62,7 @@ python "$T" next --course 操作系统
+ | materials | --file 材料.json | 增补来源与页码索引 |
+ | sync / recover | 无附加参数 | 刷新首页，或重放中断写入。写入命令开始时也会检查遗留提交 |
+ | export | 无附加参数 | 在私有 exports 下导出状态、题卡、作答和评分 ZIP，含学习隐私 |
+-| migrate | --dry-run、--apply、--target-version 5.0.0 | 默认仅预演。可附 --route 给旧课补充明确的必修列表 |
++| migrate | --dry-run、--apply、--target-version 5.1.0 | 默认仅预演。可附 --route 给旧课补充明确的必修列表 |
+ 
+ 每行都需另加 `--course 课程名`。所有讲稿用 UTF-8。新课如有多个课次，请在 init 时声明全部必修目标。路线示例见 `examples/408/route.json`，其中 17 个单元是自拟示范计划。只有 U1 配有讲稿。没有路线时会根据已发布的正课创建单元。课程内的概念编号必须唯一。id 使用中文、字母、数字、下划线或连字符。文件与显示标题可以不同。
+ 
+@@ -84,10 +108,14 @@ assessment_kind: first
+ | review | kind 为 review，assessment 与 review |
+ | finish | 当前路线没有需要立即生成的任务。检查跳过项与下次到期日 |
+ 
+-按 next 的 action_id 发布针对性题卡，题数是父题数。使用前确认目标和题数。正课默认三题，实际生成数显示在导览。prepared 为 true 的预备卷可供后续同目标决策选用，已经批改的版本不会再用于该入口。只在新任务适用时使用此字段。
++按 next 的 action_id 发布针对性题卡，题数是父题数。使用前确认目标和题数。正课按目标选题量。作品可以是一道多问题，实际父题数显示在导览。prepared 为 true 的预备卷可供后续同目标决策选用，已经批改的版本不会再用于该入口。只在新任务适用时使用此字段。
+ 
+ ## 3　交卷、判读与改判
+ 
++默认 answers 只列待评提交。按 --submission-id 查指定答卷时，为兼容旧调用，已批记录仍在返回数组 pending 内。行内 graded 指向当前生效的评分。小问的 submission_status 为 answered 或 missing，grading_status 为 pending 或 graded。兼容字段 status 在未批时保留 pending 或 missing，批改完成后一律为 graded。result 单独取 pass、partial、fail、missing，未评为 null。按 label 给学生反馈，按 id 写评分。改判后读取最新有效记录，历史卷按原题卡版本对齐。
++
++评分的每个 mark 可附 evidence。省略时沿用原判断。observed 表示已观察，assisted 表示另有帮助，unknown 表示无法判断独立性。后两种都不发独立凭据。声明 observed 不能覆盖已记录的提示或复答。若缺少目标表现本身，应给开放题 missing 并写明还需要什么证据。例如仅收到口语练习的文字稿，可以评价选词，读音单项留待补交。
++
+ ```powershell
+ python "$T" answers --course 操作系统
+ python "$T" answers --course 操作系统 --submission-id "回执编号"
+@@ -137,6 +165,8 @@ doctor 只报告候选。publish 核对生成内容摘要和实际返回页面
+ 
+ ## 6　迁移与回退
+ 
++v5.0.0 与 v5.1.0 共用 state/v2 与 answers/v2。在原工作区直接运行 prepare 或 answers，读取不改文件。首次正常写状态会更新版本号。静态 HTML 不会自行升级，重发时保存旧版。先备份整课，批改完已有答卷，再按需重发。不要把另一个工作区的答卷直接导入。以下迁移适用于更旧的格式。
++
+ 从原来的学习目录运行，先暂停旧版写入。只读核对课名、旧状态、路径和备份位置。
+ 
+ ```powershell
+@@ -149,3 +179,10 @@ python "$T" answers --course 操作系统 --legacy
+ 预览输出不替换现有页面。迁移保留未知字段、原级别和历史，旧完成信息保存在 legacy 区。旧版答卷去重后仍可读取，独立帮助情况未知。先补证据，再发新凭据。若旧版只有标题无概念 ID，用明确映射的路线文件辅助迁移。旧课链接仍可打开，新讲稿用不冲突的 artifact_id。
+ 
+ 回退前先停写，将当前的讲义目录与 teachers 下的课程目录整体另存。把迁移回执中 backup 下的 course 副本还原为原讲义课名目录，将备份 learning-state.json 还原到原状态位置。原来没有状态文件的课程只还原讲义。回退代码要单独处理，注册表也单独保留。坏 JSON、目录冲突、备份冲突请先修复原始数据。普通写入意外中断后可执行 `recover --course 课程名` 安全重放，不要手工删除提交清单。
++
++
++## 7　计量与复核
++
++用 `python scripts/usage_report.py examples/evaluation/usage-synthetic.jsonl` 查看合成示例。每文件一次完整试验，每行一项脱敏增量。stage 取 intake、prepare、author、publish、grade、followup、other。event_id 本文件唯一。未计量填 null 或省略，已知没有才填 0。任一行缺测则该范围对应合计为 null。缓存写入单列，输入按未缓存和缓存读取互斥填写，金额要求统一 currency。elapsed_ms 只可累加不重叠时段。脚本不会搜索 DSH 会话，不推测价格，不接受原始提示和答卷。
++
++用 `python scripts/evaluate_course.py 试验.json` 汇总按案例、版本、起点、冷热分组的匿名 JSON 数组。first_transfer、next_day、day_7、reteach_transfer 取 pass、fail、assisted、missing、unknown。有效独立分母只含 pass 或 fail。该汇总器不会安排复测、核对时间窗或自动联系学习者。详见开发基线。
+diff --git "a/docs/\351\252\214\346\224\266\350\256\260\345\275\225-v5.1.0.md" "b/docs/\351\252\214\346\224\266\350\256\260\345\275\225-v5.1.0.md"
+new file mode 100644
+index 0000000..445727e
+--- /dev/null
++++ "b/docs/\351\252\214\346\224\266\350\256\260\345\275\225-v5.1.0.md"
+@@ -0,0 +1,16 @@
++# v5.1.0 验收记录
++
++2026 年 12 月 29 日。基于本次提供的 master 快照。测试使用隔离临时课程、合成题卡和本机回环服务。保留 v5.0 的[历史验收报告](验收报告.md)供追溯。
++
++| 范围 | 结果 |
++|---|---|
++| Python 3.12 | 125 项通过。沿用 112 项，新增 13 项，覆盖任务选择、分层覆盖、表格、课件组件、计量、观察证据、改判与归档等 |
++| 多学科 | 8 对共 16 份新讲稿结构检查通过。静态试课含 9 个课程入口和 37 个 HTML 文件，逐页核对内部链接。每对模拟独立首测与后续变式，第一轮不能直接完成单元，第二轮按合成判据完成 |
++| 调度示例 | 对六档 q 按独立队列算法复算分配区间及三项等待时间。比例图按 6、2、1 等时长生成对应网格轨道 |
++| Node | 课堂交互、答题卡 v2、参数切换三组通过。使用模拟 DOM，包含键盘输入事件、上下文、帮助标记、超时重试、离线回退及控件隔离 |
++| 本机 HTTP | 408 示例四课各两轮，发布、POST、幂等、取卷、评分、查反馈和下一步均通过。U1 全部必修概念完成后才指向 U2 |
++| 兼容 | 旧 schema 迁移及恢复测试保留。v5.0 同结构状态读后未写，sync 更新版本仍保留题卡。另用上传的 v5.0 实际生成并评分，四个小问由 pending 正确变为 graded。只读查询不改原文件，重发可追溯旧卷 |
++| 本机计时 | 单次示例首发 297.9 ms，5 次同稿缓存 214.2、144.2、162.1、162.4、199.8 ms。含 CLI 启动，仅供定位。未测的内部重试为 null |
++| 有待实测 | 当前环境缺少 Playwright 的 Chromium 可执行文件。已加数学和调度页面五视口脚本，未取得真机或浏览器布局结果。Windows、真实 DSH、生产迁移、真实账单、学生盲评与延迟复测均未执行 |
++
++命令见 README。结构检查和合成通过只能说明工程路径可用。开放题仍需教师判断，随包静态示例无法回写个人课程。
+diff --git a/examples/deep-lesson.html b/examples/deep-lesson.html
+index 3d6029f..bb5ff81 100644
+--- a/examples/deep-lesson.html
++++ b/examples/deep-lesson.html
+@@ -3,7 +3,7 @@
+ <head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+-<meta name="generator" content="teacher.skill v5.0.0">
++<meta name="generator" content="teacher.skill v5.1.0">
+ <title>为什么余数要倒着读？ · 计算机组成原理</title>
+ <style>
+ :root{
+@@ -609,7 +609,7 @@ details.hint[open] .answer-body{padding:12px 0}
+       </details>
+     </header>
+     <article class="content">
+-      <div class="deck" data-total="6"><div class="deck-top"><div class="deck-progress"><i></i></div><span class="deck-counter">开始</span><span class="deck-read">已读 0/6</span></div><div class="deck-steps"><section class="deck-step active" id="step-1" data-step="0" aria-hidden="false"><div class="step-kicker">开始</div><p>本单元共 6 个步骤。建议按顺序阅读；有疑问随时在聊天里问，做完练习再提交答案。</p><span class="intro-skip" hidden></span></section><section class="deck-step" id="step-2" data-step="1" aria-hidden="true"><div class="step-kicker">步骤 1 / 6</div><h2 id="s-cd610138ba88">13 颗棋子，谁决定最后一位？</h2>
++      <div class="deck" data-total="6"><div class="deck-top"><div class="deck-progress"><i></i></div><span class="deck-counter">开始</span><span class="deck-read">已读 0/6</span></div><div class="deck-steps"><section class="deck-step active" id="step-1" data-step="0" aria-hidden="false"><div class="step-kicker">开始</div><p>本单元共 6 个步骤。先试一试，遇到疑问可以回到对话提问。最后用答题卡提交。</p><span class="intro-skip" hidden></span></section><section class="deck-step" id="step-2" data-step="1" aria-hidden="true"><div class="step-kicker">步骤 1 / 6</div><h2 id="s-cd610138ba88">13 颗棋子，谁决定最后一位？</h2>
+ <p>把棋子两颗一组装袋。你拿到了 <strong>6 袋和 1 颗散子</strong>。现在只看这颗落单的棋子，先别急着把 13 全部换成二进制。</p>
+ <figure class="diagram"><svg role="img" aria-label="六袋棋子，每袋两颗，右侧还剩一颗散子，共十三颗。" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 150" width="660">
+ <rect x="0" y="0" width="532" height="150" rx="19" fill="var(--accent-soft)"/>
+@@ -661,11 +661,11 @@ details.hint[open] .answer-body{padding:12px 0}
+ <p>试试 0.375。先算 <code>0.375 × 2 = 0.75</code>，取出 0。再算 <code>0.75 × 2 = 1.5</code>，取出 1，只留下 0.5。最后 <code>0.5 × 2 = 1</code>，取出 1。先取到的是小数点后第一位，<strong>照顺序写</strong>，得到二进制 0.011。验算一下，四分之一加八分之一正好是 0.375。</p>
+ </section><section class="deck-step" id="step-7" data-step="6" aria-hidden="true"><div class="step-kicker">步骤 6 / 6</div><h2 id="s-a9a199abaeac">不看例题，你会怎么判断？</h2>
+ <p>先独立做。卡住时可以按题看提示，写完再对照解法。最后一题要预测计数器的变化，请把理由也写下来。</p>
+-<section class="quiz-card" data-course="计算机组成原理" data-unit="4" data-title="为什么余数要倒着读？" data-sheet="f17bd29eced14328"><div class="quiz-card-head"><strong>答题卡</strong><span>先独立尝试。可复制答案到对话中请老师批改。</span><span class="quiz-count" data-total="3">已答 0/3</span></div><form class="quiz-form" onsubmit="return false"><div class="quiz-question" data-qid="Q1" data-qtype="choice"><div class="quiz-q-title">第 1 题</div><div class="quiz-prompt">一个正整数连续除以 2，前两次余数分别是 0、1。能确定它的哪两位？</div><div class="quiz-options"><label class="quiz-option"><input type="radio" name="Q1" value="A" data-qid="Q1"><span class="opt-letter">A</span><span>最左两位是 01</span></label><label class="quiz-option"><input type="radio" name="Q1" value="B" data-qid="Q1"><span class="opt-letter">B</span><span>最右两位是 01</span></label><label class="quiz-option"><input type="radio" name="Q1" value="C" data-qid="Q1"><span class="opt-letter">C</span><span>最右两位是 10</span></label></div><details class="hint scaffold"><summary>给我一点提示</summary><div class="answer-body">先画两个空格。第一次余下的那一位要填在哪个格子？</div></details><details class="quiz-answer"><summary>对照解法</summary><div class="quiz-explanation"><p><strong>答案：</strong>C</p><p>先取到 0 颗，再取到 1 袋，按袋、颗写成 10。选 A 把低位放到了最左，选 B 虽找对了位置却写反了顺序。</p></div></details></div><div class="quiz-question" data-qid="Q2" data-qtype="text"><div class="quiz-q-title">第 2 题</div><div class="quiz-prompt">把十进制 22 转成二进制。写出余数出现的顺序，再用位权验算。</div><textarea class="quiz-text" data-qid="Q2" aria-label="作答" placeholder="写下判断和关键理由…"></textarea><details class="hint scaffold"><summary>给我一点提示</summary><div class="answer-body">22 ÷ 2 得 11，余 0。11 袋再分时会余几袋？留住每一个 0。</div></details><details class="quiz-answer"><summary>对照解法</summary><div class="quiz-explanation"><p><strong>答案：</strong>依次余 0、1、1、0、1，写成 10110。</p><p>商依次为 11、5、2、1、0。10110 表示 16 + 4 + 2 = 22。若写成 01101，末位为 1，和 22 是偶数矛盾。</p></div></details></div><div class="quiz-question" data-qid="Q3" data-qtype="text"><div class="quiz-q-title">第 3 题</div><div class="quiz-prompt">一个三进制计数器显示 122。有人说每次增加 3，最右两位都不会变。不要先换成十进制，试着预测下一次显示，并用包装单位解释哪些位一定不变。</div><textarea class="quiz-text" data-qid="Q3" aria-label="作答" placeholder="写下判断和关键理由…"></textarea><details class="hint scaffold"><summary>给我一点提示</summary><div class="answer-body">3 件刚好是一袋。已有 2 袋，再放进一袋，会触发哪一级进位？</div></details><details class="quiz-answer"><summary>对照解法</summary><div class="quiz-explanation"><p><strong>答案：</strong>下一次显示 202。只有最右一位一定不变。</p><p>加一整袋，散件仍是 2。原有的 2 袋加到 3 袋，必须换成 1 盒，所以袋子位归零，盒子位从 1 变成 2。想保证末两位都不变，每次应加整盒，即 9 的倍数。</p></div></details></div></form><div class="quiz-actions"><button class="btn btn-primary quiz-copy" type="button">复制我的答案</button></div><p class="quiz-status" role="status"></p><textarea class="quiz-submission" readonly hidden aria-label="提交文本"></textarea></section></section></div><div class="deck-controls"><button class="btn deck-prev" type="button" disabled>← 上一步</button><button class="btn btn-primary deck-next" type="button">下一步 →</button></div></div>
++<section class="quiz-card" data-course="计算机组成原理" data-unit="4" data-title="为什么余数要倒着读？" data-sheet="f17bd29eced14328"><div class="quiz-card-head"><strong>答题卡</strong><span>先独立尝试。可复制答案到对话中请老师批改。</span><span class="quiz-count" data-total="3">已答 0/3</span></div><form class="quiz-form" onsubmit="return false"><div class="quiz-question" data-qid="Q1" data-qtype="choice"><div class="quiz-q-title">第 1 题</div><div class="quiz-prompt">一个正整数连续除以 2，前两次余数分别是 0、1。能确定它的哪两位？</div><div class="quiz-options"><label class="quiz-option"><input type="radio" name="Q1" value="A" data-qid="Q1"><span class="opt-letter">A</span><span>最左两位是 01</span></label><label class="quiz-option"><input type="radio" name="Q1" value="B" data-qid="Q1"><span class="opt-letter">B</span><span>最右两位是 01</span></label><label class="quiz-option"><input type="radio" name="Q1" value="C" data-qid="Q1"><span class="opt-letter">C</span><span>最右两位是 10</span></label></div><details class="hint scaffold"><summary>给我一点提示</summary><div class="answer-body">先画两个空格。第一次余下的那一位要填在哪个格子？</div></details><details class="quiz-answer"><summary>对照解法</summary><div class="quiz-explanation"><p><strong>参考答案</strong>　C</p><p>先取到 0 颗，再取到 1 袋，按袋、颗写成 10。选 A 把低位放到了最左，选 B 虽找对了位置却写反了顺序。</p></div></details></div><div class="quiz-question" data-qid="Q2" data-qtype="text"><div class="quiz-q-title">第 2 题</div><div class="quiz-prompt">把十进制 22 转成二进制。写出余数出现的顺序，再用位权验算。</div><textarea class="quiz-text" data-qid="Q2" aria-label="作答" placeholder="在这里写下你的回答…"></textarea><details class="hint scaffold"><summary>给我一点提示</summary><div class="answer-body">22 ÷ 2 得 11，余 0。11 袋再分时会余几袋？留住每一个 0。</div></details><details class="quiz-answer"><summary>对照解法</summary><div class="quiz-explanation"><p><strong>参考答案</strong>　依次余 0、1、1、0、1，写成 10110。</p><p>商依次为 11、5、2、1、0。10110 表示 16 + 4 + 2 = 22。若写成 01101，末位为 1，和 22 是偶数矛盾。</p></div></details></div><div class="quiz-question" data-qid="Q3" data-qtype="text"><div class="quiz-q-title">第 3 题</div><div class="quiz-prompt">一个三进制计数器显示 122。有人说每次增加 3，最右两位都不会变。不要先换成十进制，试着预测下一次显示，并用包装单位解释哪些位一定不变。</div><textarea class="quiz-text" data-qid="Q3" aria-label="作答" placeholder="在这里写下你的回答…"></textarea><details class="hint scaffold"><summary>给我一点提示</summary><div class="answer-body">3 件刚好是一袋。已有 2 袋，再放进一袋，会触发哪一级进位？</div></details><details class="quiz-answer"><summary>对照解法</summary><div class="quiz-explanation"><p><strong>参考答案</strong>　下一次显示 202。只有最右一位一定不变。</p><p>加一整袋，散件仍是 2。原有的 2 袋加到 3 袋，必须换成 1 盒，所以袋子位归零，盒子位从 1 变成 2。想保证末两位都不变，每次应加整盒，即 9 的倍数。</p></div></details></div></form><div class="quiz-actions"><button class="btn btn-primary quiz-copy" type="button">复制我的答案</button></div><p class="quiz-status" role="status"></p><textarea class="quiz-submission" readonly hidden aria-label="提交文本"></textarea></section></section></div><div class="deck-controls"><button class="btn deck-prev" type="button" disabled>← 上一步</button><button class="btn btn-primary deck-next" type="button">下一步 →</button></div></div>
+     </article>
+     <footer class="lesson-footer">
+       <div class="prevnext"></div>
+-      <p class="footer-note">由 teacher.skill v5.0.0 生成 · 2026-12-28<br>本页面为本地学习讲义，不依赖网络。</p>
++      <p class="footer-note">由 teacher.skill v5.1.0 生成 · 2026-12-29<br>本页面为本地学习讲义，不依赖网络。</p>
+     </footer>
+   </main>
+ </div>
+@@ -1073,8 +1073,7 @@ details.hint[open] .answer-body{padding:12px 0}
+       result.className = 'pick-result ' + (correct ? 'right' : 'retry');
+       if(!correct) errors++;
+       result.textContent = (correct ? '对了。' : '再想一步。') + button.dataset.note +
+-        (correct ? ' 用自己的话说说，改变哪个条件会让答案不同？' :
+-          errors>1 ? ' 换一种表示，画出前后两种状态，再试一次。' : '');
++        (!correct && errors>1 ? ' 先说说你依据的是哪条线索，再试一次。' : '');
+     }));
+   });
+   all(document, '.walk').forEach(box => {
+diff --git a/examples/evaluation/usage-synthetic.jsonl b/examples/evaluation/usage-synthetic.jsonl
+new file mode 100644
+index 0000000..1bd5e35
+--- /dev/null
++++ b/examples/evaluation/usage-synthetic.jsonl
+@@ -0,0 +1,4 @@
++{"event_id":"e1","stage":"prepare","model_calls":1,"tool_calls":1,"uncached_input_tokens":800,"output_tokens":120,"cache_read_tokens":0,"retries":0}
++{"event_id":"e2","stage":"author","model_calls":2,"tool_calls":1,"uncached_input_tokens":400,"output_tokens":900,"cache_read_tokens":1200,"retries":0}
++{"event_id":"e3","stage":"publish","model_calls":1,"tool_calls":1,"uncached_input_tokens":90,"output_tokens":80,"cache_read_tokens":1900,"retries":0}
++{"event_id":"e4","stage":"grade","model_calls":1,"tool_calls":2,"uncached_input_tokens":200,"output_tokens":300,"cache_read_tokens":2200,"retries":0}
+diff --git a/examples/subjects/coding/lesson.md b/examples/subjects/coding/lesson.md
+new file mode 100644
+index 0000000..65513f6
+--- /dev/null
++++ b/examples/subjects/coding/lesson.md
+@@ -0,0 +1,136 @@
++---
++course: 算法与边界
++unit: 1
++unit_id: U1
++lesson_id: U1-L01
++artifact_id: lesson
++title: 找到一个 4，为什么还要继续找？
++kind: lesson
++layout: deck
++concepts: [二分查找的左边界]
++mode: assessment
++assessment_kind: first
++first_step: 先给重复出现的数标上从 0 开始的位置。
++objectives:
++  - 在有序数组中找到第一个不小于目标值的位置，说明每次舍弃的依据。
++sources:
++  - 情境、材料、示范和练习均为本课自拟。
++---
++## 同样的值，有不同的位置
++
++把升序排列的卡片排成一行，位置从 0 开始。要找第一个不小于 4 的位置，就像从左往右找第一张够高的卡片。重复值允许出现。
++
++| 位置 | 0 | 1 | 2 | 3 | 4 |
++|---|---|---|---|---|---|
++| 卡片 | 1 | 4 | 4 | 4 | 8 |
++
++```predict
++{
++  "prompt": "检查了正中间的位置 2，数值为 4。能立刻返回 2 吗？",
++  "options": [
++    "能，已经相等",
++    "不能，还没排除左边"
++  ],
++  "answer": "B",
++  "feedback": [
++    "位置 1 也满足，返回 2 会跳过什么？",
++    "相等只能证明中点合格。我们还要找第一个合格的位置。"
++  ]
++}
++```
++## 每次丢掉的到底是什么？
++
++记 l 为还没被判定为太小的第一个位置，r 是已知合格区的左端。开始时 l = 0，r = n。n 是卡片总数，也是全都太小时的约定答案，不能去读取第 n 张下标的值。
++
++循环中只检查 [l, r) 的卡片。**答案的位置可以等于 r**。中点合格，把 r 放在中点，仍保留它作为候选答案。中点太小，左边也都太小，所以让 l 越过中点。
++
++```walkthrough
++{
++  "title": "目标值为 4，选取下取整的中点",
++  "columns": [
++    "l",
++    "r",
++    "下次要检查的范围"
++  ],
++  "steps": [
++    {
++      "line": "中点 2，卡片 4 ≥ 4",
++      "values": [
++        "0",
++        "2",
++        "[0, 2)"
++      ],
++      "focus": 2,
++      "why": "答案最晚是 2，继续查前两张。"
++    },
++    {
++      "line": "中点 1，卡片 4 ≥ 4",
++      "values": [
++        "0",
++        "1",
++        "[0, 1)"
++      ],
++      "focus": 2,
++      "why": "更靠左的合格位置出现了。"
++    },
++    {
++      "line": "中点 0，卡片 1 < 4",
++      "values": [
++        "1",
++        "1",
++        "空"
++      ],
++      "focus": 1,
++      "why": "0 太小。两端相遇，答案是位置 1。"
++    }
++  ]
++}
++```
++## 用两张卡片试出死循环
++
++```python
++def first_ge(a, x):
++    l, r = 0, len(a)
++    while l < r:
++        m = (l + r) // 2
++        if a[m] < x:
++            l = m + 1
++        else:
++            r = m
++    return l
++```
++
++对 [1, 5] 找 3，第一次 m 是 1，把 r 移到 1。第二次 m 是 0。若错写成 l = m，左端仍是 0，下一轮还会检查同一个数。正确写法返回 1。
++
++空数组时两端一开始就相同，返回 0。若数组无序，看到中点太小并不能推断它左边都太小。
++
++## 换你来做
++
++```quiz
++{
++  "questions": [
++    {
++      "prompt": "数组 [2, 3, 3, 6, 8, 9]，目标值 5。",
++      "parts": [
++        {
++          "prompt": "依次列出每次比较后 l 和 r 的值，写出返回值。",
++          "answer": "(0,3)、(2,3)、(3,3)，返回 3。",
++          "hint": "第一次比较位置 3。",
++          "criterion": "每一步保留第一个合格位置，最终返回下标而非数值。",
++          "explanation": "每一步保留第一个合格位置，最终返回下标而非数值。",
++          "part_id": "p1"
++        },
++        {
++          "prompt": "目标改成 12，返回什么？这个位置可以直接取值吗？",
++          "answer": "返回 6，不能读取 a[6]，这是没有合格值的标记。",
++          "hint": "最后一个有效下标是多少？",
++          "criterion": "能区分插入位置与可读取的元素下标。",
++          "explanation": "能区分插入位置与可读取的元素下标。",
++          "part_id": "p2"
++        }
++      ],
++      "id": "Q1"
++    }
++  ]
++}
++```
+diff --git a/examples/subjects/coding/route.json b/examples/subjects/coding/route.json
+new file mode 100644
+index 0000000..5c061cf
+--- /dev/null
++++ b/examples/subjects/coding/route.json
+@@ -0,0 +1,18 @@
++{
++  "example_id": "teacher-51-coding",
++  "teaching": {
++    "subject": "编程",
++    "task": "procedure",
++    "level": "beginner"
++  },
++  "units": [
++    {
++      "id": "U1",
++      "title": "找到一个 4，为什么还要继续找？",
++      "goal": "在有序数组中找到第一个不小于目标值的位置，说明每次舍弃的依据。",
++      "required_concepts": [
++        "二分查找的左边界"
++      ]
++    }
++  ]
++}
+diff --git a/examples/subjects/coding/transfer.md b/examples/subjects/coding/transfer.md
+new file mode 100644
+index 0000000..3bebc62
+--- /dev/null
++++ b/examples/subjects/coding/transfer.md
+@@ -0,0 +1,36 @@
++---
++course: 算法与边界
++unit: 1
++unit_id: U1
++lesson_id: U1-L01
++artifact_id: transfer
++title: 独立变式 · 二分查找的左边界
++kind: practice
++layout: article
++concepts: [二分查找的左边界]
++mode: assessment
++assessment_kind: variant
++prepared: true
++changed_condition: 把不小于改为严格大于，等号所属分支变化。
++first_step: 先独立作答，写下这次改变了什么。
++objectives:
++  - 在有序数组中找到第一个不小于目标值的位置，说明每次舍弃的依据。
++sources:
++  - 情境、材料、示范和练习均为本课自拟。
++---
++先独立完成新任务。若要看提示，先留下自己的尝试。
++
++```quiz
++{
++  "questions": [
++    {
++      "prompt": "对 [1, 2, 2, 2, 7] 找第一个严格大于 2 的位置。写出应修改的比较、返回值和原因。",
++      "answer": "改为 if a[m] <= x，返回 4。相等不再合格，必须连同中点一起排除。",
++      "hint": "相等的元素现在是否合格？",
++      "criterion": "指出等号的归属，解释整段排除的理由，返回位置 4。",
++      "explanation": "指出等号的归属，解释整段排除的理由，返回位置 4。",
++      "id": "Q1"
++    }
++  ]
++}
++```
+diff --git a/examples/subjects/decision/lesson.md b/examples/subjects/decision/lesson.md
+new file mode 100644
+index 0000000..6192abe
+--- /dev/null
++++ b/examples/subjects/decision/lesson.md
+@@ -0,0 +1,90 @@
++---
++course: 活动策划
++unit: 1
++unit_id: U1
++lesson_id: U1-L01
++artifact_id: lesson
++title: 给读书会选场地，最便宜就够了吗？
++kind: lesson
++layout: deck
++concepts: [约束与偏好]
++mode: assessment
++assessment_kind: first
++first_step: 先划掉一项不满足硬条件的方案。
++objectives:
++  - 区分必须满足的条件和可以取舍的偏好，说明何时应改选。
++sources:
++  - 情境、材料、示范和练习均为本课自拟。
++---
++## 有没有条件不能拿别的好处换？
++
++社团要让 18 人同时入座，预算最多 100 元。在满足两项条件的场地中，优先少花钱。
++
++| 场地 | 座位 | 费用 |
++|---|---|---|
++| 河畔 | 16 | 40 元 |
++| 桥头 | 20 | 90 元 |
++| 林间 | 24 | 110 元 |
++
++```predict
++{
++  "prompt": "能选河畔吗？",
++  "options": [
++    "能，省下的钱最多",
++    "不能，座位数量不够"
++  ],
++  "answer": "B",
++  "feedback": [
++    "还有两个人没座位。题设允许分批入座吗？",
++    "先检查能不能办，再比较办得多便宜。"
++  ]
++}
++```
++## 先筛一遍，再排序
++
++“必须同时入座”和“不能超预算”是硬条件，违反任一条就不能选。“在合格场地中更便宜”是偏好。桥头虽比河畔贵 50 元，却是唯一可行方案。
++
++把人数先改成 16，再改成 21。切换前想想有没有可能三个场地都不能用。
++
++```experiment
++{
++  "title": "只改变到场人数",
++  "cases": [
++    {
++      "label": "16 人",
++      "result": "选河畔，花 40 元。",
++      "why": "河畔与桥头都可行，便宜者优先。"
++    },
++    {
++      "label": "18 人",
++      "result": "选桥头，花 90 元。",
++      "why": "河畔少两把椅子，林间超预算。"
++    },
++    {
++      "label": "21 人",
++      "result": "暂停选择。",
++      "why": "桥头也坐不下，林间仍超预算。先寻找新场地或取得提高预算的许可。"
++    }
++  ]
++}
++```
++## 当偏好没说清楚
++
++若同时要求便宜和宽敞，16 人时河畔更便宜，桥头空位更多。此时先说明自己按哪项排序，另一种排序会得到什么。假设不能冒充已经达成的共识。
++
++## 换你来做
++
++```quiz
++{
++  "questions": [
++    {
++      "prompt": "新活动有 30 人，预算 160 元。甲 28 座收 80 元，乙 30 座收 140 元，丙 34 座收 150 元。条件同上，怎么选？若增加一人呢？",
++      "answer": "先选乙，甲座位不足，乙比丙省 10 元。增加一人后改选丙。",
++      "hint": "每个场地先画两列勾，最后才比较价格。",
++      "criterion": "对每个选项都说明取舍，识别人数从 30 到 31 造成的变化。",
++      "explanation": "对每个选项都说明取舍，识别人数从 30 到 31 造成的变化。",
++      "id": "Q1"
++    }
++  ]
++}
++```
+diff --git a/examples/subjects/decision/route.json b/examples/subjects/decision/route.json
+new file mode 100644
+index 0000000..edde9d4
+--- /dev/null
++++ b/examples/subjects/decision/route.json
+@@ -0,0 +1,18 @@
++{
++  "example_id": "teacher-51-decision",
++  "teaching": {
++    "subject": "项目管理",
++    "task": "decision",
++    "level": "beginner"
++  },
++  "units": [
++    {
++      "id": "U1",
++      "title": "给读书会选场地，最便宜就够了吗？",
++      "goal": "区分必须满足的条件和可以取舍的偏好，说明何时应改选。",
++      "required_concepts": [
++        "约束与偏好"
++      ]
++    }
++  ]
++}
+diff --git a/examples/subjects/decision/transfer.md b/examples/subjects/decision/transfer.md
+new file mode 100644
+index 0000000..cf77cf6
+--- /dev/null
++++ b/examples/subjects/decision/transfer.md
+@@ -0,0 +1,36 @@
++---
++course: 活动策划
++unit: 1
++unit_id: U1
++lesson_id: U1-L01
++artifact_id: transfer
++title: 独立变式 · 约束与偏好
++kind: practice
++layout: article
++concepts: [约束与偏好]
++mode: assessment
++assessment_kind: variant
++prepared: true
++changed_condition: 保持人数和预算，改变有效偏好的顺序。
++first_step: 先独立作答，写下这次改变了什么。
++objectives:
++  - 区分必须满足的条件和可以取舍的偏好，说明何时应改选。
++sources:
++  - 情境、材料、示范和练习均为本课自拟。
++---
++先独立完成新任务。若要看提示，先留下自己的尝试。
++
++```quiz
++{
++  "questions": [
++    {
++      "prompt": "20 人参加。松厅 22 座 90 元，竹厅 26 座 100 元。预算最多 100 元，优先留更多空座，空座相同才选便宜的。有人建议永远选便宜的。你会怎么做？若预算降到 95 元呢？",
++      "answer": "选竹厅，多 4 个空座但多花 10 元。预算降到 95 元只能选松厅。",
++      "hint": "把硬约束和排序依据写在两行。",
++      "criterion": "先按有效偏好排序，说明代价，并在预算变动后重新筛选。",
++      "explanation": "先按有效偏好排序，说明代价，并在预算变动后重新筛选。",
++      "id": "Q1"
++    }
++  ]
++}
++```
+diff --git a/examples/subjects/english/lesson.md b/examples/subjects/english/lesson.md
+new file mode 100644
+index 0000000..2bfa2e4
+--- /dev/null
++++ b/examples/subjects/english/lesson.md
+@@ -0,0 +1,89 @@
++---
++course: 英语沟通
++unit: 1
++unit_id: U1
++lesson_id: U1-L01
++artifact_id: lesson
++title: 让对方一看就知道该怎么回复
++kind: lesson
++layout: deck
++concepts: [请求的语境]
++mode: assessment
++assessment_kind: first
++first_step: 先读两条消息，想一想收件人下一步能做什么。
++objectives:
++  - 写出对象、动作、期限清楚，语气与场合匹配的短请求。
++sources:
++  - 情境、材料、示范和练习均为本课自拟。
++---
++## 收到这条消息，你能马上动手吗？
++
++你要在下午三点开会，希望同伴在一点前核对报告第 2 页的日期。下面两句都能表示请求。
++
++```predict
++{
++  "prompt": "只收到这一句时，哪一句需要的追问更少？",
++  "options": [
++    "Could you check it soon?",
++    "Could you check the dates on page 2 of the report by 1 p.m. today?"
++  ],
++  "answer": "B",
++  "feedback": [
++    "it 指什么？soon 到底有多早？礼貌并没有填上信息缺口。",
++    "check 指动作，dates 和 page 2 缩小范围，by 给出最迟时间。"
++  ]
++}
++```
++## 只换一个词，时间关系变了
++
++把 by 读成“最迟到”。把 at 读成“在这个时间点”。两句都可能自然，区别在于你需要哪一种承诺。
++
++```experiment
++{
++  "title": "切换时间介词",
++  "cases": [
++    {
++      "label": "by",
++      "result": "Could you call me by 2 p.m.?",
++      "why": "一点半打来也可以。你关心最迟什么时候接到电话。"
++    },
++    {
++      "label": "at",
++      "result": "Could you call me at 2 p.m.?",
++      "why": "你约的是两点这个时间点。一点半对方可能还没空。"
++    }
++  ]
++}
++```
++## 同一句请求，换个关系
++
++同伴已答应帮忙，可以说 “Can you check the dates on page 2 by 1 today?” 当上下文已说明下午，这里可以省掉 p.m.。
++
++给不熟悉的同事写信，可以加一句缘由并留出协商空间。“Could you check the dates on page 2 by 1 p.m. today? We meet at 3. Please let me know if that’s too soon.”
++
++只把 Can 换成 Could 通常让语气更委婉，但没有解决期限太紧的问题。决定补什么，先看收件人已经知道什么。
++
++## 先改半句
++
++朋友说 “I can send the map at six or earlier.” 你只想确认最迟六点拿到，试着用一个介词复述。
++
++::: hint 对照
++“Great, so I’ll have the map by six.” 这里不需要对方恰好六点按发送键。
++:::
++
++## 换你来做
++
++```quiz
++{
++  "questions": [
++    {
++      "prompt": "给合作过但不熟悉的同事写一到两句英文，请他最迟在本周五中午前发来最新版预算表。补一句期限不合适时他能怎么回复。",
++      "answer": "Could you send me the latest budget spreadsheet by noon this Friday? If that’s too soon, please suggest another time.",
++      "hint": "先列出文件版本、动作、最迟时间、协商方式。",
++      "criterion": "四项信息完整，语气与关系相称。可用其他清楚自然的表达，不要求固定句型。",
++      "explanation": "四项信息完整，语气与关系相称。可用其他清楚自然的表达，不要求固定句型。",
++      "id": "Q1"
++    }
++  ]
++}
++```
+diff --git a/examples/subjects/english/route.json b/examples/subjects/english/route.json
+new file mode 100644
+index 0000000..01fd10a
+--- /dev/null
++++ b/examples/subjects/english/route.json
+@@ -0,0 +1,18 @@
++{
++  "example_id": "teacher-51-english",
++  "teaching": {
++    "subject": "英语",
++    "task": "language",
++    "level": "beginner"
++  },
++  "units": [
++    {
++      "id": "U1",
++      "title": "让对方一看就知道该怎么回复",
++      "goal": "写出对象、动作、期限清楚，语气与场合匹配的短请求。",
++      "required_concepts": [
++        "请求的语境"
++      ]
++    }
++  ]
++}
+diff --git a/examples/subjects/english/transfer.md b/examples/subjects/english/transfer.md
+new file mode 100644
+index 0000000..b00514c
+--- /dev/null
++++ b/examples/subjects/english/transfer.md
+@@ -0,0 +1,36 @@
++---
++course: 英语沟通
++unit: 1
++unit_id: U1
++lesson_id: U1-L01
++artifact_id: transfer
++title: 独立变式 · 请求的语境
++kind: practice
++layout: article
++concepts: [请求的语境]
++mode: assessment
++assessment_kind: variant
++prepared: true
++changed_condition: 完成期限改为必须同时在线的约定。
++first_step: 先独立作答，写下这次改变了什么。
++objectives:
++  - 写出对象、动作、期限清楚，语气与场合匹配的短请求。
++sources:
++  - 情境、材料、示范和练习均为本课自拟。
++---
++先独立完成新任务。若要看提示，先留下自己的尝试。
++
++```quiz
++{
++  "questions": [
++    {
++      "prompt": "你和好友要在明天下午四点同时上线排练。用英语约一下，再用中文解释为什么这里不宜只表达一个截止时间。",
++      "answer": "Can we meet online at 4 p.m. tomorrow to rehearse? 两人需要同一时刻在线，只说最迟四点可能让对方提早来又离开。",
++      "hint": "想想三点上线就离开是否满足目标。",
++      "criterion": "明确共同上线的具体时点与目的，能说明截止时间和约定时刻的差别。",
++      "explanation": "明确共同上线的具体时点与目的，能说明截止时间和约定时刻的差别。",
++      "id": "Q1"
++    }
++  ]
++}
++```
+diff --git a/examples/subjects/math/lesson.md b/examples/subjects/math/lesson.md
+new file mode 100644
+index 0000000..00bffa3
+--- /dev/null
++++ b/examples/subjects/math/lesson.md
+@@ -0,0 +1,128 @@
++---
++course: 方格里的数学
++unit: 1
++unit_id: U1
++lesson_id: U1-L01
++artifact_id: lesson
++title: 围栏一样长，菜地就一样大吗？
++kind: lesson
++layout: deck
++concepts: [固定周长与面积]
++mode: assessment
++assessment_kind: first
++first_step: 先猜一猜，手里的 12 米围栏能围出几种大小的菜地。
++objectives:
++  - 给定整米边长的矩形，用两种方法比较面积，判断结论能否用于三边围栏。
++sources:
++  - 情境、材料、示范和练习均为本课自拟。
++---
++## 一根绳能圈出多少地？
++
++绳子沿着边走一圈，走过的长度叫**周长**。地面能铺下多少个一平方米的方格，数的是**面积**。这次只围长方形，四条边都要用绳，边长都是正整数米。正方形也算。
++
++```predict
++{
++  "prompt": "12 米绳分别围出 1 米宽和 3 米宽的菜地。哪块能铺下更多方格？",
++  "options": [
++    "绳一样长，两块一样大",
++    "3 米宽的更大"
++  ],
++  "answer": "B",
++  "feedback": [
++    "试把 1 米宽的那块排成一行。剩余的绳还要分给两条长边。",
++    "先别急着推广，下面把所有可能的宽度排一遍。"
++  ]
++}
++```
++## 先把两条重复的边拿掉
++
++四条边里有两条长、两条宽。把它们分成相同的两对，每对有 6 米。宽用掉 1 米，一条长就只剩 5 米。方格一行 5 个，只有 1 行。
++
++先想想宽变成 2 米时每行少了几个格，再拖动滑块。每一格代表一平方米。
++
++```experiment
++{
++  "title": "改变宽度，周长保持 12 米",
++  "cases": [
++    {
++      "label": "1 米宽",
++      "result": "5 × 1 = 5 平方米",
++      "why": "只铺一行，长边再长也只有 5 格。",
++      "grid": [
++        5,
++        1
++      ]
++    },
++    {
++      "label": "2 米宽",
++      "result": "4 × 2 = 8 平方米",
++      "why": "每行少 1 格，却多了一整行，净增 3 格。",
++      "grid": [
++        4,
++        2
++      ]
++    },
++    {
++      "label": "3 米宽",
++      "result": "3 × 3 = 9 平方米",
++      "why": "这次净增 1 格。两条相邻边已经一样长。",
++      "grid": [
++        3,
++        3
++      ]
++    },
++    {
++      "label": "4 米宽",
++      "result": "2 × 4 = 8 平方米",
++      "why": "把 2 米宽的菜地转个方向，就得到同样的 8 格。",
++      "grid": [
++        2,
++        4
++      ]
++    },
++    {
++      "label": "5 米宽",
++      "result": "1 × 5 = 5 平方米",
++      "why": "回到 5 格。宽度增加，面积也有可能减小。",
++      "grid": [
++        1,
++        5
++      ]
++    }
++  ]
++}
++```
++## 为什么靠近正方形会更大？
++
++把 3 × 3 的正方形拉成 4 × 2。先裁走一行 3 格，再把其中 2 格接到右侧。手里还剩 1 格，这就是亏掉的面积。
++
++再拉成 5 × 1 呢？从边长 3 出发，一边加 2，另一边减 2。面积为 (3 + 2)(3 − 2) = 9 − 4。一般地，半周长为 2a 时，两边能写成 a + d 和 a − d，面积就是 a² − d²。只要两边为正，偏离越多，面积越小。整米条件下若不能平分，就取最接近的一对。
++
++## 哪一步可能失效？
++
++若只固定一条长边为 5 米，宽从 1 米增加到 2 米，面积会翻倍，周长也从 12 米变成 14 米。这时已经没有固定的两边之和。动手做下一题前，先用四条边加起来验一次。
++
++## 换你来做
++
++```quiz
++{
++  "questions": [
++    {
++      "prompt": "16 米绳能围出两个面积不同的整米长方形吗？写出两组尺寸，分别核验周长和面积。",
++      "answer": "例如 3×5 和 4×4，周长均为 16 米，面积分别为 15 和 16 平方米。",
++      "hint": "先找相加等于半个周长的两组数。",
++      "criterion": "两组尺寸都满足约束，算对面积并用对单位。只旋转同一块不算新例子。",
++      "explanation": "两组尺寸都满足约束，算对面积并用对单位。只旋转同一块不算新例子。",
++      "id": "Q1"
++    },
++    {
++      "prompt": "另一块地用 14 米绳围四边。有人坚持必须围正方形才能得到允许的最大面积。你同意吗？",
++      "answer": "不同意。两边和为 7，整米条件下最接近的是 3 和 4，最大 12 平方米。",
++      "hint": "检查正方形的边长能否是整米。",
++      "criterion": "指出整米限制，解释为何 3 和 4 最优。可列举 1×6、2×5、3×4 验证。",
++      "explanation": "指出整米限制，解释为何 3 和 4 最优。可列举 1×6、2×5、3×4 验证。",
++      "id": "Q2"
++    }
++  ]
++}
++```
+diff --git a/examples/subjects/math/route.json b/examples/subjects/math/route.json
+new file mode 100644
+index 0000000..7159ab1
+--- /dev/null
++++ b/examples/subjects/math/route.json
+@@ -0,0 +1,18 @@
++{
++  "example_id": "teacher-51-math",
++  "teaching": {
++    "subject": "数学",
++    "task": "reason",
++    "level": "beginner"
++  },
++  "units": [
++    {
++      "id": "U1",
++      "title": "围栏一样长，菜地就一样大吗？",
++      "goal": "给定整米边长的矩形，用两种方法比较面积，判断结论能否用于三边围栏。",
++      "required_concepts": [
++        "固定周长与面积"
++      ]
++    }
++  ]
++}
+diff --git a/examples/subjects/math/transfer.md b/examples/subjects/math/transfer.md
+new file mode 100644
+index 0000000..a250f00
+--- /dev/null
++++ b/examples/subjects/math/transfer.md
+@@ -0,0 +1,36 @@
++---
++course: 方格里的数学
++unit: 1
++unit_id: U1
++lesson_id: U1-L01
++artifact_id: transfer
++title: 独立变式 · 固定周长与面积
++kind: practice
++layout: article
++concepts: [固定周长与面积]
++mode: assessment
++assessment_kind: variant
++prepared: true
++changed_condition: 一边改为墙，四边约束变为三边约束。
++first_step: 先独立作答，写下这次改变了什么。
++objectives:
++  - 给定整米边长的矩形，用两种方法比较面积，判断结论能否用于三边围栏。
++sources:
++  - 情境、材料、示范和练习均为本课自拟。
++---
++先独立完成新任务。若要看提示，先留下自己的尝试。
++
++```quiz
++{
++  "questions": [
++    {
++      "prompt": "笔直的墙可以代替长方形的一整边，另三边用完 12 米绳。有人建议围成 4×4。给出一个更大的方案，解释四边围法的论证哪里用不上。",
++      "answer": "两条垂直墙的边各 3 米，另边 6 米，3+3+6=12，面积 18 大于 16。这里固定的是两宽加一长。",
++      "hint": "画图，只在用绳的边上画线。",
++      "criterion": "指出三边约束，给出合规反例并比较面积。无需证明最优。",
++      "explanation": "指出三边约束，给出合规反例并比较面积。无需证明最优。",
++      "id": "Q1"
++    }
++  ]
++}
++```
+diff --git a/examples/subjects/reading/lesson.md b/examples/subjects/reading/lesson.md
+new file mode 100644
+index 0000000..73292ef
+--- /dev/null
++++ b/examples/subjects/reading/lesson.md
+@@ -0,0 +1,114 @@
++---
++course: 档案与判断
++unit: 1
++unit_id: U1
++lesson_id: U1-L01
++artifact_id: lesson
++title: 一张告示能证明图书室开门了吗？
++kind: lesson
++layout: deck
++concepts: [区分计划与执行]
++mode: assessment
++assessment_kind: first
++first_step: 读两份虚构档案，写下它们分别能直接证明什么。
++objectives:
++  - 用出处和反证限定结论，分清计划、行动与行动结果。
++sources:
++  - 情境、材料、示范和练习均为本课自拟。
++---
++## 先做一名档案员
++
++以下是虚构的河湾镇资料，练习如何阅读证据。把“写在纸上的安排”和“后来真的发生的事”分开。
++
++- 甲，5 月 28 日理事会告示原稿。「自六月一日起，阅览室每周六开放至晚八时。」
++- 乙，6 月第一个周六的值班簿。「十九时借出雨伞两把，十九时三十分锁门。」落款为阅览室值班员。
++
++先在纸上圈出甲乙各自的动词。
++
++```predict
++{
++  "prompt": "哪一句保留了材料的分寸？",
++  "options": [
++    "理事会拟定了延时安排，首个周六可能提前关门。",
++    "整个六月每个周六都严格执行了新安排。"
++  ],
++  "answer": "A",
++  "feedback": [
++    "“拟定”有告示原稿支持。“可能”提醒我们还需核实谁锁了哪扇门。",
++    "乙记下的时间与八点不合。即便一个周六做到，也推不出每一个周六。"
++  ]
++}
++```
++## 把主张拆成能核对的小句
++
++| 问题 | 能用的字眼 | 还不知道的部分 |
++| - | - | - |
++| 有没有计划 | 甲写“自六月一日起” | 原稿有没有发出 |
++| 当天是否有人值班 | 乙有时间、行为和落款 | 谁实际在场，记录是否完整 |
++| 是否开放到八点 | 乙写“十九时三十分锁门” | 锁的是哪扇门，之后是否重开 |
++
++甲适合说明计划，乙离当天的动作更近。不能仅凭“官方”两个字就给甲更高权重。
++
++## 让两种解释竞争
++
++解释一是当天提前结束。它能直接解释“锁门”，但假定那是主入口。解释二是只锁了侧门。它也说得通，却需要另一项证据支撑。**可能说得通，不等于已经得到同样多的支持。**
++
++先猜下面哪条新材料更能改变结论，再切换。
++
++```experiment
++{
++  "title": "每次只增加一份材料",
++  "cases": [
++    {
++      "label": "增加一张告示抄件",
++      "result": "仍然缺少实际开放到八点的记录。",
++      "why": "它依赖甲，只是多了一份相同主张。"
++    },
++    {
++      "label": "增加当日独立读者日记",
++      "result": "提前完全闭馆的解释变弱。",
++      "why": "日记写“十九时五十分仍在阅览室还书”。它支持有人进入，却不能证明对所有读者开放到整点。"
++    }
++  ]
++}
++```
++## 试着缩小一句话
++
++把“理事会从未兑现承诺”改写成一句能由甲乙支持的话。先写自己的版本。
++
++::: hint 看一个可辩护的写法
++原稿拟把周六开放时间延至二十时。首个周六的锁门记录使当天是否足时开放存疑，其他周六尚无记录。
++:::
++
++“从未”要求覆盖每个周六，现有材料只触及一天。
++
++## 换你来做
++
++```quiz
++{
++  "questions": [
++    {
++      "prompt": "新材料丙为码头的渡船时刻表，写“每日三班”。丁为周二船工日志，写“午后风大，末班停航”。",
++      "parts": [
++        {
++          "prompt": "据此能否断言周二实际开了两班？用两份材料说明。",
++          "answer": "不能。时刻表提供计划，日志能说明末班停航，前两班没有实发记录。",
++          "hint": "哪份材料能直接证明第一班出发？",
++          "criterion": "分别引用计划和停航证据，指出前两班的证据空缺。",
++          "explanation": "分别引用计划和停航证据，指出前两班的证据空缺。",
++          "part_id": "p1"
++        },
++        {
++          "prompt": "写出另一种与丙丁相容的经过，并提出能区分两种经过的具体材料。",
++          "answer": "可能第二班也取消。找带日期和离港时间的逐班签离记录核查。",
++          "hint": "假设午前也遇到了异常。",
++          "criterion": "提出相容的另一种经过，说明新证据具体能排除什么。",
++          "explanation": "提出相容的另一种经过，说明新证据具体能排除什么。",
++          "part_id": "p2"
++        }
++      ],
++      "id": "Q1"
++    }
++  ]
++}
++```
+diff --git a/examples/subjects/reading/route.json b/examples/subjects/reading/route.json
+new file mode 100644
+index 0000000..cf2b1a9
+--- /dev/null
++++ b/examples/subjects/reading/route.json
+@@ -0,0 +1,18 @@
++{
++  "example_id": "teacher-51-reading",
++  "teaching": {
++    "subject": "历史",
++    "task": "evidence",
++    "level": "beginner"
++  },
++  "units": [
++    {
++      "id": "U1",
++      "title": "一张告示能证明图书室开门了吗？",
++      "goal": "用出处和反证限定结论，分清计划、行动与行动结果。",
++      "required_concepts": [
++        "区分计划与执行"
++      ]
++    }
++  ]
++}
+diff --git a/examples/subjects/reading/transfer.md b/examples/subjects/reading/transfer.md
+new file mode 100644
+index 0000000..3082510
+--- /dev/null
++++ b/examples/subjects/reading/transfer.md
+@@ -0,0 +1,36 @@
++---
++course: 档案与判断
++unit: 1
++unit_id: U1
++lesson_id: U1-L01
++artifact_id: transfer
++title: 独立变式 · 区分计划与执行
++kind: practice
++layout: article
++concepts: [区分计划与执行]
++mode: assessment
++assessment_kind: variant
++prepared: true
++changed_condition: 把两条看似独立的证据改成转抄关系。
++first_step: 先独立作答，写下这次改变了什么。
++objectives:
++  - 用出处和反证限定结论，分清计划、行动与行动结果。
++sources:
++  - 情境、材料、示范和练习均为本课自拟。
++---
++先独立完成新任务。若要看提示，先留下自己的尝试。
++
++```quiz
++{
++  "questions": [
++    {
++      "prompt": "校刊和镇报都写“夜校每晚到课三十人”。镇报脚注写明全文转自校刊。周三的签到页上有二十个名字。写一句暂定结论，再指出一个需要核实的解释。",
++      "answer": "两篇报道只有一个信息源，周三签到人数与报道不合。可能有人到课未签，应核查签到是否完整。",
++      "hint": "先数消息源，再考虑签到人数能否等同出席人数。",
++      "criterion": "识别转抄关系、限定到周三，给出可核实的替代解释或检验办法。",
++      "explanation": "识别转抄关系、限定到周三，给出可核实的替代解释或检验办法。",
++      "id": "Q1"
++    }
++  ]
++}
++```
+diff --git a/examples/subjects/recall/lesson.md b/examples/subjects/recall/lesson.md
+new file mode 100644
+index 0000000..4a8b045
+--- /dev/null
++++ b/examples/subjects/recall/lesson.md
+@@ -0,0 +1,88 @@
++---
++course: 标记与记忆
++unit: 1
++unit_id: U1
++lesson_id: U1-L01
++artifact_id: lesson
++title: 三枚库房印记，怎样不再混淆？
++kind: lesson
++layout: deck
++concepts: [双向提取]
++mode: assessment
++assessment_kind: first
++first_step: 看一遍虚构库房的三张标签，然后遮住它们试着回忆。
++objectives:
++  - 在没有选项时从标记提取含义，也能从用途写出标记。
++sources:
++  - 情境、材料、示范和练习均为本课自拟。
++---
++## 先看十秒，再把表移出视线
++
++这是一座虚构道具库房的约定，符号含义仅在本练习内有效。
++
++| 标记 | 含义 |
++|---|---|
++| 青圆 | 已清点 |
++| 青方 | 待修补 |
++| 橙圆 | 借出中 |
++
++记住一个标记要同时看颜色与形状。切换到下一步，试着说出“待修补”对应什么。
++
++## 哪个特征帮你排除了干扰？
++
++先闭眼说出答案，再选。
++
++```predict
++{
++  "prompt": "待修补的纸箱贴哪枚标记？",
++  "options": [
++    "青方",
++    "青圆"
++  ],
++  "answer": "A",
++  "feedback": [
++    "青色在两枚印记里重复，方形才把待修补和已清点区分开。",
++    "颜色记对了。再找一找，哪种形状只出现一次？"
++  ]
++}
++```
++## 换一个方向
++
++现在看到一个圆形标记。如果你认成“已清点”，就漏掉了另一枚圆形。把两枚圆形并排想象，青圆是已清点，橙圆是借出中。
++
++先不看上一步，依次复述“橙圆、青方、青圆”。再按用途反过来背。错一对时，把混淆的两枚放在同一句里比较。不要把橙色的含义推广到从没规定过的橙方。
++
++## 留一点间隔
++
++先合上这一页，写下自己最容易漏掉的是颜色还是形状。过一会儿再做下一步。若返回去看过对应表，请在答案中说明。
++
++## 换你来做
++
++```quiz
++{
++  "questions": [
++    {
++      "prompt": "不翻看对应表，凭记忆完成。",
++      "parts": [
++        {
++          "prompt": "一箱道具借出尚未归还。写出标记。",
++          "answer": "橙圆。",
++          "hint": "回忆那一对相同的形状。",
++          "criterion": "颜色、形状都正确。",
++          "explanation": "颜色、形状都正确。",
++          "part_id": "p1"
++        },
++        {
++          "prompt": "另一箱贴着青圆，它处于哪种状态？与青方有何区别？",
++          "answer": "青圆已清点，青方待修补。",
++          "hint": "找出相同颜色里的区别。",
++          "criterion": "两种含义都能提取且没有对调。",
++          "explanation": "两种含义都能提取且没有对调。",
++          "part_id": "p2"
++        }
++      ],
++      "id": "Q1"
++    }
++  ]
++}
++```
+diff --git a/examples/subjects/recall/route.json b/examples/subjects/recall/route.json
+new file mode 100644
+index 0000000..85b092c
+--- /dev/null
++++ b/examples/subjects/recall/route.json
+@@ -0,0 +1,18 @@
++{
++  "example_id": "teacher-51-recall",
++  "teaching": {
++    "subject": "符号识记",
++    "task": "recall",
++    "level": "beginner"
++  },
++  "units": [
++    {
++      "id": "U1",
++      "title": "三枚库房印记，怎样不再混淆？",
++      "goal": "在没有选项时从标记提取含义，也能从用途写出标记。",
++      "required_concepts": [
++        "双向提取"
++      ]
++    }
++  ]
++}
+diff --git a/examples/subjects/recall/transfer.md b/examples/subjects/recall/transfer.md
+new file mode 100644
+index 0000000..d8c768c
+--- /dev/null
++++ b/examples/subjects/recall/transfer.md
+@@ -0,0 +1,36 @@
++---
++course: 标记与记忆
++unit: 1
++unit_id: U1
++lesson_id: U1-L01
++artifact_id: transfer
++title: 独立变式 · 双向提取
++kind: practice
++layout: article
++concepts: [双向提取]
++mode: assessment
++assessment_kind: variant
++prepared: true
++changed_condition: 可见线索从完整标签改为残缺标签，需识别信息不足。
++first_step: 先独立作答，写下这次改变了什么。
++objectives:
++  - 在没有选项时从标记提取含义，也能从用途写出标记。
++sources:
++  - 情境、材料、示范和练习均为本课自拟。
++---
++先独立完成新任务。若要看提示，先留下自己的尝试。
++
++```quiz
++{
++  "questions": [
++    {
++      "prompt": "一枚标签沾水后只看得出是圆形。列出所有可能状态，以及要确认的线索。另一枚只看得出是方形，在这三枚中能否唯一判断？",
++      "answer": "圆形可能已清点或借出中，还要看是青色还是橙色。方形只对应待修补。",
++      "hint": "分别回忆圆形和方形各有几种。",
++      "criterion": "穷尽两个圆形的含义，给出辨别线索，正确反查唯一方形。",
++      "explanation": "穷尽两个圆形的含义，给出辨别线索，正确反查唯一方形。",
++      "id": "Q1"
++    }
++  ]
++}
++```
+diff --git a/examples/subjects/scheduling/lesson.md b/examples/subjects/scheduling/lesson.md
+new file mode 100644
+index 0000000..5201907
+--- /dev/null
++++ b/examples/subjects/scheduling/lesson.md
+@@ -0,0 +1,374 @@
++---
++course: 调度实验室
++unit: 1
++unit_id: U1
++lesson_id: U1-L01
++artifact_id: lesson
++title: 短任务后来，谁先用处理器？
++kind: lesson
++layout: deck
++concepts: [选择时刻与就绪队列]
++mode: assessment
++assessment_kind: first
++first_step: 把处理器想成唯一一台打印机，先猜长任务排在最前会发生什么。
++objectives:
++  - 从到达时刻、执行长度与调度规则画出比例时间轴，说明第一个分歧点。
++sources:
++  - [OSTEP 第 7 章，调度与指标](https://pages.cs.wisc.edu/~remzi/OSTEP/cpu-sched.pdf) 。数据与同刻入队约定为自拟，非历年真题。
++---
++## 一台打印机，三份作业
++
++想象只有一台打印机。A 需要 6 分钟，B 要 2 分钟，C 要 1 分钟。三人同时来，按 A、B、C 排好。打印时没人能插队。
++
++```predict
++{
++  "prompt": "想让三个人平均少等一会儿，有必要改变顺序吗？",
++  "options": [
++    "没有，反正都要 9 分钟",
++    "有，先做短作业能让更少的人陪着等"
++  ],
++  "answer": "B",
++  "feedback": [
++    "全部做完的时刻相同，但 B 要等 A 的 6 分钟，C 还要多等 B 的 2 分钟。",
++    "先想想把 A 挪到最后，B 和 C 各自能省下多少等待。"
++  ]
++}
++```
++## 从打印机到处理器
++
++现在把打印机换成一个处理器核心，任务用完所需的 CPU 时间就结束。**调度器**负责从已经到达、还没完成、能运行的任务里选一个。排队等着的任务放在就绪队列。本课忽略切换开销，不考虑中途等待设备。
++
++完成时刻减到达时刻叫周转时间。扣掉真正占用处理器的时间，余下的是等待时间。第一次开始减到达是首次响应时间，若中途被打断，它就可能小于总等待时间。
++
++图中横条越长，占用时间越久。对照 A、B、C 同时到达的两种排法。
++
++```gantt
++{
++  "title": "先来先服务 FCFS · 同时到达按给定顺序",
++  "segments": [
++    {
++      "label": "A",
++      "duration": 6
++    },
++    {
++      "label": "B",
++      "duration": 2
++    },
++    {
++      "label": "C",
++      "duration": 1
++    }
++  ]
++}
++```
++A、B、C 各等 0、6、8，平均为 14/3。长任务挡住许多短任务，使它们一起长时间等待，这是护航效应的一个简化例子。
++
++```gantt
++{
++  "title": "非抢占短作业优先 SJF · 每次空出来才选",
++  "segments": [
++    {
++      "label": "C",
++      "duration": 1
++    },
++    {
++      "label": "B",
++      "duration": 2
++    },
++    {
++      "label": "A",
++      "duration": 6
++    }
++  ]
++}
++```
++按 A、B、C 的顺序分别等 3、1、0，平均为 4/3。C 先完成，A 反而更晚开始。优化平均值不保证每人都更快。
++
++## 为什么要说“同时到达”？
++
++若两件相邻作业耗时分别是 6 和 2，而且都在等，先短后长就把第二件额外的等待从 6 减为 2。后面的作业仍从相同的时刻开始。不断交换相邻的逆序对，直到按耗时从小到大排列。
++
++所以在单核、全部同时可用、执行长度已知、无切换成本和阻塞的模型里，非抢占 SJF 可使平均等待时间最短。若短任务尚未到达，交换后让它立刻执行就不合法。
++
++## 正在运行的任务会被打断吗？
++
++改成 A 在 0 到达，B 在 1 到达，C 在 3 到达，耗时仍是 6、2、1。非抢占意味着一旦开工就做到结束。SRTF 则在新任务到达时也比较**剩余**耗时。先猜两条时间轴在哪一刻分开。
++
++```experiment
++{
++  "title": "切换调度规则",
++  "cases": [
++    {
++      "label": "非抢占 SJF",
++      "result": "B 要等到 t = 7 才开始。",
++      "why": "t = 0 只能选 A。到 t = 6，C 比 B 短，先做 C。",
++      "segments": [
++        {
++          "label": "A",
++          "duration": 6
++        },
++        {
++          "label": "C",
++          "duration": 1
++        },
++        {
++          "label": "B",
++          "duration": 2
++        }
++      ]
++    },
++    {
++      "label": "抢占式 SRTF",
++      "result": "第一次分歧在 t = 1。",
++      "why": "A 剩 5，B 只需 2，于是换 B。t = 3 时 B 完成，C 到达，C 比 A 剩下的 5 更短。",
++      "segments": [
++        {
++          "label": "A",
++          "duration": 1
++        },
++        {
++          "label": "B",
++          "duration": 2
++        },
++        {
++          "label": "C",
++          "duration": 1
++        },
++        {
++          "label": "A",
++          "duration": 5
++        }
++      ]
++    }
++  ]
++}
++```
++## 如果每人轮流用一会儿呢？
++
++轮转 RR 每次给队首最多 q 个单位的时间，q 叫时间片。时间用完还没结束，就回到队尾。本课约定同刻新到达者先入队，未完成者再回队尾。沿用 A、B、C 在 0、1、3 到达的题设。
++
++把 q 拖到 2，先在纸上写出 t = 4 的队首。再改成 3，观察 C 和 A 谁先进入队尾。
++
++```experiment
++{
++  "title": "时间片 q · 每格分界代表一次分配",
++  "cases": [
++    {
++      "label": "q = 1",
++      "result": "A、B、C 分别等待 3、1、1。平均等待 5/3。",
++      "why": "t = 1 时 B 先入队，A 排到 B 后面。最后只剩 A，多次连续获得时间片。",
++      "segments": [
++        {
++          "label": "A",
++          "duration": 1
++        },
++        {
++          "label": "B",
++          "duration": 1
++        },
++        {
++          "label": "A",
++          "duration": 1
++        },
++        {
++          "label": "B",
++          "duration": 1
++        },
++        {
++          "label": "C",
++          "duration": 1
++        },
++        {
++          "label": "A",
++          "duration": 1
++        },
++        {
++          "label": "A",
++          "duration": 1
++        },
++        {
++          "label": "A",
++          "duration": 1
++        },
++        {
++          "label": "A",
++          "duration": 1
++        }
++      ]
++    },
++    {
++      "label": "q = 2",
++      "result": "A、B、C 分别等待 3、1、3。平均等待 7/3。",
++      "why": "t = 2 时 B 已经在等。到 t = 4 时，A 排在 C 前面，因为 A 在 t = 2 就已重新入队。",
++      "segments": [
++        {
++          "label": "A",
++          "duration": 2
++        },
++        {
++          "label": "B",
++          "duration": 2
++        },
++        {
++          "label": "A",
++          "duration": 2
++        },
++        {
++          "label": "C",
++          "duration": 1
++        },
++        {
++          "label": "A",
++          "duration": 2
++        }
++      ]
++    },
++    {
++      "label": "q = 3",
++      "result": "A、B、C 分别等待 3、2、2。平均等待 7/3。",
++      "why": "t = 3 时队里已有 B。先放入刚到的 C，再把 A 放回队尾。",
++      "segments": [
++        {
++          "label": "A",
++          "duration": 3
++        },
++        {
++          "label": "B",
++          "duration": 2
++        },
++        {
++          "label": "C",
++          "duration": 1
++        },
++        {
++          "label": "A",
++          "duration": 3
++        }
++      ]
++    },
++    {
++      "label": "q = 4",
++      "result": "A、B、C 分别等待 3、3、3。平均等待 9/3。",
++      "why": "B 和 C 在 A 第一个时间片内都已到达，要按各自的到达顺序排队。",
++      "segments": [
++        {
++          "label": "A",
++          "duration": 4
++        },
++        {
++          "label": "B",
++          "duration": 2
++        },
++        {
++          "label": "C",
++          "duration": 1
++        },
++        {
++          "label": "A",
++          "duration": 2
++        }
++      ]
++    },
++    {
++      "label": "q = 5",
++      "result": "A、B、C 分别等待 3、4、4。平均等待 11/3。",
++      "why": "A 剩 1 个时间单位时让出 CPU。C 只需要 1，也得先等 B 完成。",
++      "segments": [
++        {
++          "label": "A",
++          "duration": 5
++        },
++        {
++          "label": "B",
++          "duration": 2
++        },
++        {
++          "label": "C",
++          "duration": 1
++        },
++        {
++          "label": "A",
++          "duration": 1
++        }
++      ]
++    },
++    {
++      "label": "q = 6",
++      "result": "A、B、C 分别等待 0、5、5。平均等待 10/3。",
++      "why": "A 首轮就做完，随后按到达顺序执行 B 和 C。这组数据中的顺序与先来先服务相同。",
++      "segments": [
++        {
++          "label": "A",
++          "duration": 6
++        },
++        {
++          "label": "B",
++          "duration": 2
++        },
++        {
++          "label": "C",
++          "duration": 1
++        }
++      ]
++    }
++  ]
++}
++```
++时间片到期不保证切换到别人。例如只有 X 需要 5 个单位，q = 2。在 t = 2 和 4，队里没有别的任务，X 仍会继续运行。它连续用了三个时间片，等待时间仍是 0。
++
++当每个任务都能在一个时间片内完成，按到达顺序入队的 RR 就会得到先来先服务的顺序。现实中频繁切换可能有成本，不能从这里推出 q 越小越好。
++
++## 换你来做
++
++```quiz
++{
++  "questions": [
++    {
++      "prompt": "全新数据。单核，X 在 0 到达、需 5，Y 在 2 到达、需 2，Z 在 4 到达、需 1。同刻新到达先入队。沿用本课其余约定。",
++      "parts": [
++        {
++          "prompt": "非抢占 SJF 按什么顺序执行？写出区间。",
++          "answer": "X 0–5，Z 5–6，Y 6–8。",
++          "hint": "第一次可以重新选择是什么时候？",
++          "criterion": "必须等 X 结束，之后两者均可用，Z 更短。",
++          "explanation": "必须等 X 结束，之后两者均可用，Z 更短。",
++          "part_id": "p1"
++        },
++        {
++          "prompt": "SRTF 与上一问第一次在哪一刻分歧？为什么？",
++          "answer": "t = 2。X 剩 3，Y 只需 2，Y 抢占。",
++          "hint": "比较剩余时间。",
++          "criterion": "指出首个分歧时刻和对应的两个剩余量。",
++          "explanation": "指出首个分歧时刻和对应的两个剩余量。",
++          "part_id": "p2"
++        },
++        {
++          "prompt": "RR 取 q = 2，按时间片写出完整区间。",
++          "answer": "X 0–2，Y 2–4，X 4–6，Z 6–7，X 7–8。",
++          "hint": "t = 4 前队列里已经有谁？",
++          "criterion": "同时到达按题设入队。t = 4 时 X 已在等，Z 排其后。",
++          "explanation": "同时到达按题设入队。t = 4 时 X 已在等，Z 排其后。",
++          "part_id": "p3"
++        },
++        {
++          "prompt": "上一问中 X 等了多久？用两种方式核验。",
++          "answer": "8 − 0 − 5 = 3。另算 2–4 和 6–7 共等 3。",
++          "hint": "把 X 不在处理器上的间隔圈起来。",
++          "criterion": "能从周转时间和等待区间各算一次。",
++          "explanation": "能从周转时间和等待区间各算一次。",
++          "part_id": "p4"
++        },
++        {
++          "prompt": "若只留下 X，q 不变，t = 2 后是谁运行？",
++          "answer": "仍是 X。它是此刻唯一可运行的任务。",
++          "hint": "列出可运行的其他任务。",
++          "criterion": "区分时间片用完和切换到另一个任务。",
++          "explanation": "区分时间片用完和切换到另一个任务。",
++          "part_id": "p5"
++        }
++      ],
++      "id": "Q1"
++    }
++  ]
++}
++```
+diff --git a/examples/subjects/scheduling/route.json b/examples/subjects/scheduling/route.json
+new file mode 100644
+index 0000000..292805d
+--- /dev/null
++++ b/examples/subjects/scheduling/route.json
+@@ -0,0 +1,18 @@
++{
++  "example_id": "teacher-51-scheduling",
++  "teaching": {
++    "subject": "408",
++    "task": "procedure",
++    "level": "beginner"
++  },
++  "units": [
++    {
++      "id": "U1",
++      "title": "短任务后来，谁先用处理器？",
++      "goal": "从到达时刻、执行长度与调度规则画出比例时间轴，说明第一个分歧点。",
++      "required_concepts": [
++        "选择时刻与就绪队列"
++      ]
++    }
++  ]
++}
+diff --git a/examples/subjects/scheduling/transfer.md b/examples/subjects/scheduling/transfer.md
+new file mode 100644
+index 0000000..d5223c2
+--- /dev/null
++++ b/examples/subjects/scheduling/transfer.md
+@@ -0,0 +1,36 @@
++---
++course: 调度实验室
++unit: 1
++unit_id: U1
++lesson_id: U1-L01
++artifact_id: transfer
++title: 独立变式 · 选择时刻与就绪队列
++kind: practice
++layout: article
++concepts: [选择时刻与就绪队列]
++mode: assessment
++assessment_kind: variant
++prepared: true
++changed_condition: 改变时间片边界的入队规则，保留同刻到达的情况。
++first_step: 先独立作答，写下这次改变了什么。
++objectives:
++  - 从到达时刻、执行长度与调度规则画出比例时间轴，说明第一个分歧点。
++sources:
++  - [OSTEP 第 7 章，调度与指标](https://pages.cs.wisc.edu/~remzi/OSTEP/cpu-sched.pdf) 。数据与同刻入队约定为自拟，非历年真题。
++---
++先独立完成新任务。若要看提示，先留下自己的尝试。
++
++```quiz
++{
++  "questions": [
++    {
++      "prompt": "P 在 0 到达、需 4，Q 在 2 到达、需 1。RR 取 q = 2。这次时间片用完的任务先回队，再加入同刻到达者。画出每次分配，指出相对原约定的第一处分歧，并算出 Q 的等待时间。",
++      "answer": "P 0–2，P 2–4，Q 4–5。t = 2 时 P 先回队，原约定会选 Q。Q 等待 4 − 2 = 2。",
++      "hint": "在 t = 2 的队列里按新约定逐个放入任务。",
++      "criterion": "解释同刻事件顺序、首个分歧和 Q 的等待。连续两段 P 可合画，但须标出边界。",
++      "explanation": "解释同刻事件顺序、首个分歧和 Q 的等待。连续两段 P 可合画，但须标出边界。",
++      "id": "Q1"
++    }
++  ]
++}
++```
+diff --git a/examples/subjects/writing/lesson.md b/examples/subjects/writing/lesson.md
+new file mode 100644
+index 0000000..f8424ab
+--- /dev/null
++++ b/examples/subjects/writing/lesson.md
+@@ -0,0 +1,72 @@
++---
++course: 实用写作
++unit: 1
++unit_id: U1
++lesson_id: U1-L01
++artifact_id: lesson
++title: 让第一次来的人也能找到教室
++kind: lesson
++layout: deck
++concepts: [面向读者修改]
++mode: assessment
++assessment_kind: first
++first_step: 先把自己放到门口，圈出指引里第一次来的读者无法确定的词。
++objectives:
++  - 为陌生读者改写指引，用实际可见的地标检查每一步。
++sources:
++  - 情境、材料、示范和练习均为本课自拟。
++---
++## 站在门口读一遍
++
++试读这条通知。“到了老地方，和上次一样拐过去，到教室集合。”假设你今天第一次来，写下你最先要追问的一件事。
++
++读者需要知道从哪里出发、在哪儿做什么、怎样确认已经到了。今天按这三项评价作品。文字短只是方便阅读，不能用省掉路标来换。
++
++## 把熟人的暗号换成路标
++
++现场记录给了三个事实。入口是东门。直行遇蓝色饮水机后左转。走廊尽头写着“陶艺室”。
++
++| 稿次 | 写法 | 请读者做的一步 |
++|---|---|---|
++| 初稿 | 从东门进来，往左走，到陶艺室。 | 在哪里转弯？ |
++| 二稿 | 从东门直走，到蓝色饮水机处左转。 | 转过弯后怎么确认到达？ |
++| 定稿 | 从东门直走，到蓝色饮水机处左转，走廊尽头挂着“陶艺室”门牌。 | 看门牌核对终点。 |
++
++第一稿的“左”没有落在一个位置上，读者可能一进门就转。第二次修改再补终点标志。保留读者能看见的细节，删掉作者自己的记忆暗号。
++
++## 给自己的稿子做一次走读
++
++把“到楼上再来找我”改给新同学看。你只知道目的地在二楼，门牌没有确认。可以写“到二楼后请给我发消息，我来接你”。不要编一个房间号填空。
++
++请一位没来过的人复述他会怎么走。有分歧就先改最早走错的一步。仅凭一段文字能判断指引是否清楚，无法证明实际路线畅通。
++
++## 换你来做
++
++```quiz
++{
++  "questions": [
++    {
++      "prompt": "现场记录为南门入口、沿主路直行、白色钟楼处右转、右手第二间挂“排练厅”牌。原稿为“进来后拐一下，就到了”。",
++      "parts": [
++        {
++          "prompt": "为第一次来的演员重写成两句话以内。",
++          "answer": "从南门沿主路直走，到白色钟楼处右转。右手第二间挂着“排练厅”牌。",
++          "hint": "找起点、决定转向的标志和确认终点的标志。",
++          "criterion": "按三项分别核查。起点明确，路标与方向对应，终点可核对。允许不同措辞。",
++          "explanation": "按三项分别核查。起点明确，路标与方向对应，终点可核对。允许不同措辞。",
++          "part_id": "p1"
++        },
++        {
++          "prompt": "选一处修改，说明它避免了哪一种误走。",
++          "answer": "把“拐一下”换成“到白色钟楼处右转”，可避免提前拐进旁边小路。",
++          "hint": "比较两个版本会让陌生人采取什么动作。",
++          "criterion": "指出实际改动和对应的读者困难。只写“更具体”缺少证据。",
++          "explanation": "指出实际改动和对应的读者困难。只写“更具体”缺少证据。",
++          "part_id": "p2"
++        }
++      ],
++      "id": "Q1"
++    }
++  ]
++}
++```
+diff --git a/examples/subjects/writing/route.json b/examples/subjects/writing/route.json
+new file mode 100644
+index 0000000..145114a
+--- /dev/null
++++ b/examples/subjects/writing/route.json
+@@ -0,0 +1,18 @@
++{
++  "example_id": "teacher-51-writing",
++  "teaching": {
++    "subject": "写作",
++    "task": "create",
++    "level": "beginner"
++  },
++  "units": [
++    {
++      "id": "U1",
++      "title": "让第一次来的人也能找到教室",
++      "goal": "为陌生读者改写指引，用实际可见的地标检查每一步。",
++      "required_concepts": [
++        "面向读者修改"
++      ]
++    }
++  ]
++}
+diff --git a/examples/subjects/writing/transfer.md b/examples/subjects/writing/transfer.md
+new file mode 100644
+index 0000000..13392b2
+--- /dev/null
++++ b/examples/subjects/writing/transfer.md
+@@ -0,0 +1,36 @@
++---
++course: 实用写作
++unit: 1
++unit_id: U1
++lesson_id: U1-L01
++artifact_id: transfer
++title: 独立变式 · 面向读者修改
++kind: practice
++layout: article
++concepts: [面向读者修改]
++mode: assessment
++assessment_kind: variant
++prepared: true
++changed_condition: 读者已经到达中途，原路线最后一段关闭。
++first_step: 先独立作答，写下这次改变了什么。
++objectives:
++  - 为陌生读者改写指引，用实际可见的地标检查每一步。
++sources:
++  - 情境、材料、示范和练习均为本课自拟。
++---
++先独立完成新任务。若要看提示，先留下自己的尝试。
++
++```quiz
++{
++  "questions": [
++    {
++      "prompt": "演员已在白色钟楼处。排练厅改到钟楼左侧的玻璃房，原通道封闭，玻璃房门口有红旗。写一条即时更正消息，并解释删掉了哪条旧信息。",
++      "answer": "集合地改了！请从钟楼向左走，认准挂红旗的玻璃房。删去南门到钟楼的路段，因为收件人已到钟楼。",
++      "hint": "先确定收件人此刻所在的位置。",
++      "criterion": "明确更正和新路径，有可辨目的地，不沿用封闭路线，能解释删改。",
++      "explanation": "明确更正和新路径，有可辨目的地，不沿用封闭路线，能解释删改。",
++      "id": "Q1"
++    }
++  ]
++}
++```
+diff --git a/prompts/lesson_template.md b/prompts/lesson_template.md
+index e63f51b..64908ac 100644
+--- a/prompts/lesson_template.md
++++ b/prompts/lesson_template.md
+@@ -1,12 +1,12 @@
+ # 单元写作指南
+ 
+-先看学科微流程。下文是一套备课方法，章节名、段数和顺序由这个知识点决定。不要把指南或检查表贴给学生。
++先读 init 或 prepare 的 teaching，再视需要看学科微流程。下文是一套备课方法，章节名、段数和顺序由这个知识点决定。不要把指南或检查表贴给学生。
+ 
+ ## 从验收题倒推解释
+ 
+ 先选一个目标，写成“给学生一个没见过的材料 / 问题，能做出什么判断，能说出哪条理由”。预想一个看似合理的错误，设计一道能把正确理解和这个错误分开的题。把这道题留作独立检测，换个例子来教。
+ 
+-- 入口从学生已有的经验或一段具体材料开始。让学生先预测一个结果。不要在题目前泄露答案。
++- 入口从学生已有的经验或一段具体材料开始。让学生先试一次判断、回忆、表达或操作。不要在题目前泄露答案。
+ - 在最可能跳步的地方慢下来。写明眼下知道什么、用什么性质或证据、这一步改变什么、为什么能得到下一步。把术语、符号和单位翻译回例子。先给直觉，再讲可验证的依据，必要时加严格推导。
+ - 选一个完整案例，带着学生做完并独立验算。再让学生补一处关键判断，按错因给提示。指出一个错误办法为什么偶尔也能成功，改动一个条件让两种办法的结果分开。交代适用边界。
+ - 数理课用推导与反向验算，编程课跟踪状态并检查边界，文史课把主张落到原文证据、竞争解释与反证，语言课用只改一处的最小对比，方法论课让学生在新情境重新决策。不要硬套同一种图表。
+@@ -20,7 +20,21 @@
+ 
+ ## 可用格式
+ 
+-把占位文字换为具体内容。文件名用稳定编号。首个 `##` 直接抛出问题，之后每个 `##` 是一个可独立返回的步骤，用 `###` 组织步骤内部。通常 4–8 步，推理需要时可增减。一个单元只放一个正式 quiz。
++短任务可先给一段原文或一件作品，允许学生在纸上先起草，无须强加选择预测。用 first_step 明确动作。写作、语言题的 answer 放一个可行样例，criterion 列必要条件和可接受变体，explanation 解释该样例如何达标。口头或实操表现要说明需要提交什么可核对的证据，本地答题卡只接收文本或选项。
++
++若变化能帮助学生作出判断，按需使用以下纯数据组件。先写观察问题，再给数据。不要注入脚本。无 JS 时可对照全部状态。
++
++```experiment
++{"title":"改变收件人","cases":[{"label":"同桌","result":"午休一起去吗？","why":"已有共同约定，可以省去地点。"},{"label":"第一次来访的同学","result":"午休一起去一楼图书角吗？","why":"补上陌生读者需要的地点。"}]}
++```
++
++每组必须有不同的 label 和独立的 result、why。可选 grid 如 [3,2] 表示三列两行，边长 1–12。2–24 组预先核对的离散情境，允许每组加 segments。时间和产能等确实需要比较时长时才用 gantt。所有 duration 用相同整数单位，空档也作为一段明确标注。单纯顺序用 timeline。
++
++```gantt
++{"title":"工作室上午排程，单位为小时","start":8,"segments":[{"label":"制作","duration":3},{"label":"检查","duration":1}]}
++```
++
++把占位文字换为具体内容。文件名用稳定编号。首个 `##` 给学生一个能做的动作，之后每个 `##` 是一个可独立返回的步骤，用 `###` 组织步骤内部。通常 4–8 步，推理需要时可增减。一个单元只放一个正式 quiz。
+ 
+ ```yaml
+ ---
+@@ -31,6 +45,7 @@ state_id: U4
+ kind: lesson
+ layout: deck
+ status: 进行中
++first_step: 面向学生的一句操作指引
+ objectives:
+   - 给定新情形，能做什么并说明什么
+ sources:
+@@ -56,7 +71,7 @@ sources:
+ :::
+ ```
+ 
+-末尾放独立检测。三题分别检验能否识别关键区别、独立应用并自检、改变条件后迁移或修正错误。若只给结论便能蒙对，追问理由。每题提供不泄露答案的提示，以及能指出具体错因的解析。
++末尾放独立检测。根据证据选择题量。可以用一件作品加分项判据，也可以分题检查关键区别和独立应用。正课内的迁移尝试不能代替后续独立变式。下方三题仅作格式示例。若只给结论便能蒙对，追问理由。每题提供不泄露答案的提示，以及能指出具体错因的解析。
+ 
+ ```quiz
+ {"questions":[
+@@ -70,8 +85,8 @@ sources:
+ 
+ - 把核心难点说成一句“为什么”。在正文中定位能直接回答它的推理，只有操作步骤就补上依据。独立重做例题、反例和测验，检查图、表、数值、引文、术语、反馈是否一致。
+ - 对每个学习目标找一道需要该能力才能完成的题。换数字只能验证近似应用，迁移还要改情境、条件或任务。保证题目所需前提已经讲过，且没有原样复用例题。
+-- 删掉套话、重复结论和没有解释作用的装饰。不要为省 token 删除关键步骤。运行 `scripts/check_lesson.py` 看结构问题。需要完整参考时只读 `examples/deep-lesson.md` 对应片段。
++- 删掉套话、重复结论和没有解释作用的装饰。不要为省 token 删除关键步骤。publish 已含结构检查。需要单独预检时再运行 `scripts/check_lesson.py`。需要完整参考时只读 `examples/deep-lesson.md` 对应片段。
+ 
+-## 5.0 的课次与评分项
++## 受管课次与评分项
+ 
+-同一单元可有多课次。补充 `unit_id: U1`、`lesson_id: U1-L01`、`artifact_id: unit-01-01`、`concepts: [夺回控制权]`、`mode: assessment`、`assessment_kind: first`。每份讲稿一个稳定产物标识。一个概念包含判断、执行者、理由等多问时，在父题下使用 parts。一次批改只累计一个概念事件。完整范例见 `examples/408/unit-01-01.md`。先看本课的验收条件，再选模板段落。
++同一单元可有多课次。补充 `unit_id: U1`、`lesson_id: U1-L01`、`artifact_id: unit-01-01`、`concepts: [夺回控制权]`、`mode: assessment`、`assessment_kind: first`。每份讲稿一个稳定产物标识。一个概念包含判断、执行者、理由等多问时，在父题下使用 parts。一次批改只累计一个概念事件。分问见 `examples/subjects/reading/lesson.md`，作品见 `examples/subjects/writing/lesson.md`。先看本课的验收条件，再选模板段落。
+diff --git a/prompts/practice_template.md b/prompts/practice_template.md
+index e77fa68..bb51079 100644
+--- a/prompts/practice_template.md
++++ b/prompts/practice_template.md
+@@ -1,7 +1,7 @@
+ # 针对性练习与迁移
+ 
+-读取 next 的单元、目标、实际题量、缺项与 action_id。选择与第一处分歧直接相关的短任务。题数按父题计算。判断和理由各设小问，用独立的 criterion、提示和讲解。
++读取 next 的单元、目标、实际题量、缺项与 action_id。选择与第一处分歧直接相关的短任务。题数按父题计算。需要分开观察的行为各设小问，用独立的 criterion、提示和讲解。
+ 
+ - practice 参考 `examples/408/practice-control.md`。用 learning 模式，先辨析再应用。选择题可按选项顺序给 feedback。只补缺项时另设 `purpose: missing`，保留原问题背景，只问漏掉的内容。
+-- first 是新题首测，variant 是改变情境或条件的独立变式。均使用 `kind: practice` 与 `mode: assessment`，assessment_kind 分别为 first、variant。变式写明 changed_condition，参见 `examples/408/variant-01.md`。改变数值不足以验证迁移。
++- first 是新题首测，variant 是改变情境或条件的独立变式。均使用 `kind: practice` 与 `mode: assessment`，assessment_kind 分别为 first、variant。变式写明 changed_condition，参见 `examples/subjects/english/transfer.md` 或 `examples/subjects/math/transfer.md`。改变数值不足以验证迁移。
+ - 用 `teacher.py publish --course 课程 --file 讲稿 --action-id 编号` 绑定决策。老师按独立性和评分项判断，只有确实改变条件才在评分文件中确认 transfer_checked。
+diff --git a/ref/subject-plugins.md b/ref/subject-plugins.md
+index 9d4312d..8c320a5 100644
+--- a/ref/subject-plugins.md
++++ b/ref/subject-plugins.md
+@@ -8,6 +8,8 @@ version: 4.3.3
+ 
+ # 学科插件协议（v4.0）
+ 
++> v5.1 兼容说明。下文保留原插件格式。实际写作先看 prepare.teaching，为该节课选一个可验证的表现，再用插件补学科细节。没有插件也可使用 general。历史模板里默认的考试、题量和写入方式以当前 SKILL.md 及使用手册为准。
++
+ > 学科文件不再只是"参考资料"，而是自带执行微流程的插件。
+ > 主 SKILL 负责调度，学科文件负责"这一科具体怎么教"。
+ 
+diff --git a/scripts/assessment.py b/scripts/assessment.py
+index a19ff4c..ce5591a 100644
+--- a/scripts/assessment.py
++++ b/scripts/assessment.py
+@@ -158,6 +158,33 @@ def receive(course, data, owner=None):
+         return dict(submission_id=sid, duplicate=False, count=len(rows))
+ 
+ 
++def labels_for(parts):
++    """Display names are stable across the sheet, regrades and earlier v2 records."""
++    totals, positions = defaultdict(int), defaultdict(int)
++    for p in parts:
++        totals[p['number']] += 1
++    labels = {}
++    for p in parts:
++        number = p['number']
++        positions[number] += 1
++        label = f'第 {number} 题'
++        if totals[number] > 1:
++            label += f" · 第 {positions[number]} 问"
++        labels[p['id']] = label
++    return labels
++
++
++def active_grade(course, state, sid, sheet):
++    gid = state['grades'].get(sid)
++    if not gid:
++        return None
++    event = read(course.check(course.private/'grades'/(ident(gid)+'.json')))
++    if (event['submission_id'] != sid or event['grade_id'] != gid or event['sheet'] != key_for(sheet)
++            or set(event['results']) != {p['id'] for p in sheet['parts']}):
++        raise ValueError('评分与答卷不匹配，请核对原记录')
++    return event
++
++
+ def pending(course, state, sid=None, sheet_id=None):
+     if sid:
+         rows = [receipt(course, sid)]
+@@ -176,12 +203,20 @@ def pending(course, state, sid=None, sheet_id=None):
+     for obj in rows:
+         sheet = sheet_for(course, state, obj)
+         older = state['artifacts'][sheet['artifact_id']]['revision'] != sheet['sheet_revision']
++        event = active_grade(course, state, obj['submission_id'], sheet)
++        labels = labels_for(sheet['parts'])
+         parts = []
+         for p, a in zip(sheet['parts'], obj['answers']):
+-            parts.append(dict(id=p['id'], prompt=(p['context']+' '+p['prompt']).strip(),
++            mark = event['results'][p['id']] if event else {}
++            blank = not a['value'].strip()
++            parts.append(dict(id=p['id'], label=labels[p['id']], prompt=(p['context']+' '+p['prompt']).strip(),
+                               criterion=p['criterion'], answer=p['answer'], value=a['value'],
+-                              assisted=any(a[k] for k in FLAGS), attempt=a['attempt'],
+-                              status='missing' if not a['value'].strip() else 'pending',
++                              assisted=any(a[k] for k in FLAGS) or bool(mark.get('assisted')), attempt=a['attempt'],
++                              submission_status='missing' if blank else 'answered',
++                              grading_status='graded' if event else 'pending',
++                              status='graded' if event else ('missing' if blank else 'pending'),
++                              result=mark.get('result'), reason=mark.get('reason'),
++                              evidence=mark.get('evidence'), independent=mark.get('independent'),
+                               **{k:a[k] for k in FLAGS}))
+         out.append(dict(submission_id=obj['submission_id'], sheet=key_for(sheet), archived=older,
+                         graded=state['grades'].get(obj['submission_id']), parts=parts,
+@@ -207,12 +242,17 @@ def criterion_results(sheet, submission, marks):
+             result, reason = mark.get('result'), mark.get('reason')
+             if result not in ('pass', 'partial', 'fail', 'missing') or not isinstance(reason, str) or not reason.strip():
+                 raise ValueError('请按原评分项提供结果和具体依据 ' + pid)
+-        assisted = any(ans[k] for k in FLAGS)
+-        independent = (sheet['mode'] == 'assessment' and not assisted
++        evidence = mark.get('evidence', 'observed')
++        if evidence not in ('observed','assisted','unknown'):
++            raise ValueError('evidence 需要 observed、assisted 或 unknown')
++        assisted = any(ans[k] for k in FLAGS) or evidence == 'assisted'
++        independent = (sheet['mode'] == 'assessment' and not assisted and evidence == 'observed'
+                        and submission['sequence'] == 1 and ans['attempt'] == 1)
+         results[pid] = dict(result=result, reason=reason, concept_id=part['concept_id'],
+                             criterion=part['criterion'], independent=independent, assisted=assisted,
+                             error_type=str(mark.get('error_type') or 'concept')[:80])
++        if evidence != 'observed':
++            results[pid]['evidence'] = evidence
+     if marks.keys() - results.keys():
+         raise ValueError('含未知评分项')
+     return results
+@@ -327,10 +367,14 @@ def feedback(course, data):
+     if any(state[k] != data.get(k) for k in ('course_id','workspace_id')):
+         raise ValueError('课程不匹配')
+     sid = ident(data.get('submission_id'))
+-    sheet_for(course, state, receipt(course, sid))
+-    if sid not in state['grades']:
++    sheet = sheet_for(course, state, receipt(course, sid))
++    event = active_grade(course, state, sid, sheet)
++    if not event:
+         return {'status':'pending'}
+-    event = read(course.private / 'grades' / (ident(state['grades'][sid])+'.json'))
++    names = labels_for(sheet['parts'])
+     labels = {'missing':'待补','pass':'正确','partial':'部分正确','fail':'需纠正'}
+-    lines = [f"{pid} · {labels[r['result']]} · {r['reason']}" for pid,r in event['results'].items()]
++    lines = []
++    for pid, name in names.items():
++        mark = event['results'][pid]
++        lines.append(f"{name} · {labels[mark['result']]}。{mark['reason']}")
+     return {'status':'graded', 'feedback':'\n'.join(lines), 'next':state['mastery']['next_action']}
+diff --git a/scripts/check_lesson.py b/scripts/check_lesson.py
+index ba85f6b..8e1eed7 100644
+--- a/scripts/check_lesson.py
++++ b/scripts/check_lesson.py
+@@ -56,15 +56,20 @@ def check_questions(quiz: Dict[str, Any], errors: List[str], notes: List[str]) -
+             errors.append(label + "答案和选项提交值不匹配")
+ 
+ 
+-def check(raw: str) -> Tuple[List[str], List[str]]:
++def inspect_lesson(raw: str):
+     errors: List[str] = []
+     notes: List[str] = []
+     meta, body = lesson.parse_frontmatter(raw)
+     for key in ("title", "course", "unit"):
+         if missing(meta.get(key)):
+             errors.append("缺少 " + key)
++    if 'first_step' in meta and (not isinstance(meta['first_step'], str) or missing(meta['first_step'])):
++        errors.append('first_step 需要一句给学生的导览')
+     renderer = lesson.MarkdownRenderer()
+-    content, headings = renderer.render(lesson.strip_leading_h1(body))
++    try:
++        content, headings = renderer.render(lesson.strip_leading_h1(body))
++    except ValueError as exc:
++        return errors + [str(exc)], notes, meta, "", [], None
+     if renderer.quiz_error:
+         errors.append("quiz 解析失败：" + renderer.quiz_error)
+     if 'class="quiz-error"' in content and not renderer.quiz_error:
+@@ -89,15 +94,15 @@ def check(raw: str) -> Tuple[List[str], List[str]]:
+             notes.append("补一个可以用新题核验的学习目标")
+         if not any(h["level"] == 2 for h in headings):
+             errors.append("分步课件需要 ## 标题")
+-        if count != 3:
+-            notes.append("正式课通常有概念、独立应用、迁移三题，目前 %d 题" % count)
+-        if 'class="predict"' not in content:
+-            notes.append("检查核心推理前是否有让学生预测和得到反馈的机会")
+-        if not any(x in content for x in ('class="walk"', '<table>', '<figure', '<pre ')):
+-            notes.append("复查最难的步骤是否需要图、表、代码或逐步推演")
++        if 'class="predict"' not in content and not meta.get("first_step"):
++            notes.append("检查开场是否有可尝试的任务，可在 first_step 写出具体动作")
+         if not lesson.as_list(meta.get("sources")):
+             notes.append("使用外部材料时注明出处，自拟内容标明为自拟")
+-    return errors, notes
++    return errors, notes, meta, content, headings, renderer.quiz
++
++
++def check(raw: str) -> Tuple[List[str], List[str]]:
++    return inspect_lesson(raw)[:2]
+ 
+ 
+ def main() -> int:
+diff --git a/scripts/classroom.py b/scripts/classroom.py
+index 3995224..7337f72 100644
+--- a/scripts/classroom.py
++++ b/scripts/classroom.py
+@@ -82,11 +82,83 @@ def _walk(data: Dict[str, Any]) -> str:
+     )
+ 
+ 
++def _gantt(data, palette=None):
++    """Use fractional grid tracks, so only the complete axis scales on narrow screens."""
++    title = _text(data.get('title'), 'title')
++    start = data.get('start', 0)
++    steps = _items(data, 'segments', 1)
++    if len(steps) > 64 or type(start) is not int or abs(start) > 100000:
++        raise ValueError('时间轴支持 1–64 段，start 须为绝对值不超过 100000 的整数')
++    clock = start
++    palette = {} if palette is None else palette
++    tracks, cells, legend = [], [], []
++    for step in steps:
++        if not isinstance(step, dict):
++            raise ValueError('segments 每一段须为对象')
++        label = _text(step.get('label'), 'label')
++        duration = step.get('duration')
++        if type(duration) is not int or not 1 <= duration <= 10000:
++            raise ValueError('duration 需要 1–10000 的整数')
++        tone = palette.setdefault(label, (ord(label)-65) % 6 if len(label)==1 and 'A'<=label<='Z' else len(palette) % 6)
++        end = clock + duration
++        tracks.append(duration)
++        cells.append(f'<span class="band tone-{tone}"><i>{clock}</i><b>{label}</b></span>')
++        legend.append(f'<li><span class="dot tone-{tone}"></span>{label}　{clock}–{end}</li>')
++        clock = end
++    width = max(140, (clock-start)*52//min(tracks))
++    sizes = ' '.join(f'{x}fr' for x in tracks)
++    return (f'<figure class="gantt"><figcaption>{title}</figcaption>'
++            f'<div class="time-scroll" tabindex="0" role="region" aria-label="{title}，可左右滚动">'
++            f'<div class="time-track" aria-hidden="true" style="min-width:{width}px;grid-template-columns:{sizes}">'
++            + ''.join(cells) + f'<i class="end-tick">{clock}</i></div></div>'
++            + '<ul class="time-key">' + ''.join(legend) + '</ul></figure>')
++
++
++def _grid(pair):
++    if (not isinstance(pair, list) or len(pair) != 2
++            or any(type(n) is not int or not 1 <= n <= 12 for n in pair)):
++        raise ValueError('grid 需要两个 1–12 的整数，依次表示列数与行数')
++    x, y = pair
++    return (f'<div class="area-grid" role="img" aria-label="{x} 列 {y} 行，共 {x*y} 格" '
++            f'style="width:min(100%,{x*28}px);grid-template-columns:repeat({x},1fr)">'
++            + '<i></i>'*(x*y) + '</div>')
++
++
++def _experiment(data):
++    title = _text(data.get('title'), 'title')
++    cases = _items(data, 'cases')
++    if len(cases) > 24:
++        raise ValueError('cases 最多支持 24 组')
++    panels, seen, palette = [], set(), {}
++    for item in cases:
++        if not isinstance(item, dict):
++            raise ValueError('cases 每一项须为对象')
++        label = _text(item.get('label'), 'label')
++        if label in seen:
++            raise ValueError('请为每组条件设置不同的 label')
++        seen.add(label)
++        visual = _grid(item['grid']) if 'grid' in item else ''
++        if 'segments' in item:
++            visual += _gantt(dict(item, title=item.get('axis','时间')), palette)
++        result = _text(item.get('result'), 'result')
++        why = _text(item.get('why'), 'why')
++        panels.append(f'<div class="case-panel" data-label="{label}"><strong>{label}</strong>{visual}'
++                      f'<p class="case-result">{result}</p><p>{why}</p></div>')
++    return (f'<div class="experiment"><div class="lab-label">{title}</div>'
++            '<div class="case-tools" hidden><button class="btn case-prev" type="button" aria-label="上一组">←</button>'
++            f'<input aria-label="{title}" min="0" max="{len(panels)-1}" value="0" step="1" type="range">'
++            '<button class="btn case-next" type="button" aria-label="下一组">→</button></div>'
++            '<div aria-live="polite" aria-atomic="true">' + ''.join(panels) + '</div></div>')
++
++
++BLOCKS = {'predict': _predict, 'walkthrough': _walk, 'experiment': _experiment, 'gantt': _gantt}
++
++
+ def render_block(kind: str, raw: str) -> str:
+     data = json.loads(raw)
+     if not isinstance(data, dict):
+         raise ValueError("需要一个 JSON 对象")
+-    return {"predict": _predict, "walkthrough": _walk}[kind](data)
++    return BLOCKS[kind](data)
+ 
+ 
+ ASK = """
+diff --git a/scripts/curriculum.py b/scripts/curriculum.py
+index 01d5352..3003f6d 100644
+--- a/scripts/curriculum.py
++++ b/scripts/curriculum.py
+@@ -200,7 +200,7 @@ def decision(state, today=None):
+             return action('variant', u, [c], 1, '独立判断条件改变后的结果')
+         if r.get('attempts') or r.get('needs_evidence'):
+             return action('first', u, [c], 1, '补充独立首轮证据')
+-        return action('lesson', u, [c], 0, '先做起点预测，再展开推演')
++        return action('lesson', u, [c], 0, '先试做开头的任务，再看示范')
+     for uid in rows:
+         if uid not in done and uid not in state['skipped']:
+             return action('lesson', uid, [], 0, rows[uid]['title'])
+@@ -236,6 +236,6 @@ def action_box(a):
+         button = '<button class="btn" disabled>%s · 等待生成</button>' % label
+     if a['original'] and a['original'] != a['href']:
+         button += ' <a class="btn" href="%s">回顾原课</a>' % esc(a['original'])
+-    detail = ' · '.join(filter(None, [a['unit_id'], *a['target_concept_ids'], a['reason'], *a['missing']]))
++    detail = ' · '.join(filter(None, [a['unit_id'], *a['target_concept_ids'], a['reason']]))
+     return ('<section class="next-box" data-action="%s"><h2>下一步</h2><p>%s</p>%s</section>'
+             % (esc(a['action_id']), esc(detail), button))
+diff --git a/scripts/demo.py b/scripts/demo.py
+index 29c2a3e..045377d 100644
+--- a/scripts/demo.py
++++ b/scripts/demo.py
+@@ -1,42 +1,56 @@
+-"""Prepare the synthetic 408 course in the caller's workspace."""
++"""Publish a sample in the caller's workspace. No network needed in offline mode."""
+ import argparse
+ from pathlib import Path
++
+ if __package__:
+     from . import teacher
++    from .state_store import Course, read
+ else:
+     import teacher
++    from state_store import Course, read
++
++BASE = Path(__file__).resolve().parents[1]/'examples'
++EXAMPLES = BASE/'408'
++SAMPLES = dict(math='方格里的数学', reading='档案与判断', english='英语沟通', coding='算法与边界',
++               writing='实用写作', decision='活动策划', recall='标记与记忆', scheduling='调度实验室')
++SAMPLES['408'] = '操作系统'
+ 
+-EXAMPLES = Path(__file__).resolve().parents[1]/'examples'/'408'
+ 
++def build(root, mode='offline', full=True, subject='408'):
++    """Retain the v5 build() API for downstream callers. CLI starts with math."""
++    folder = EXAMPLES if subject == '408' else BASE/'subjects'/subject
++    name = SAMPLES[subject]
++    course = Course(root, name)
++    route = read(folder/'route.json')
++    if course.state.exists() and course.get()['route'].get('example_id') != route['example_id']:
++        raise ValueError(f'已存在同名课程《{name}》，请在空目录运行试课')
++    if not course.state.exists() and course.public.exists() and any(course.public.iterdir()):
++        raise ValueError(f'已有《{name}》文件，请在空目录运行试课')
+ 
+-def build(root, mode='offline', full=True):
+     def run(cmd,*args):
+         return teacher.execute(teacher.parser().parse_args(
+-            [cmd,'--workspace-root',str(root),'--course','操作系统',*map(str,args)]))
+-    if (Path(root)/'teachers'/'操作系统'/'learning-state.json').exists():
+-        from json import loads
+-        state=loads((Path(root)/'teachers'/'操作系统'/'learning-state.json').read_text(encoding='utf-8-sig'))
+-        if state.get('route',{}).get('example_id')!='teacher-408-v5':
+-            raise ValueError('检测到其他操作系统课程，请在空目录运行试课')
+-    run('init','--route',EXAMPLES/'route.json')
+-    paths = sorted(EXAMPLES.glob('unit-*.md'))
++            [cmd,'--workspace-root',str(root),'--course',name,*map(str,args)]))
++
++    run('init','--route',folder/'route.json')
++    paths = sorted(folder.glob('unit-*.md')) if subject == '408' else [folder/'lesson.md']
+     if full:
+-        paths += sorted(f for f in EXAMPLES.glob('*.md') if f not in paths)
++        paths += sorted(f for f in folder.glob('*.md') if f not in paths)
+     for path in paths:
+         run('publish','--mode',mode,'--copy-source','--file',path)
+     return run('next')
+ 
+ 
+ if __name__ == '__main__':
+-    p=argparse.ArgumentParser(description=__doc__)
+-    p.add_argument('--offline', action='store_true')
++    p = argparse.ArgumentParser(description=__doc__)
++    p.add_argument('--subject',choices=SAMPLES,default='math')
++    p.add_argument('--offline',action='store_true')
+     p.add_argument('--lessons-only',action='store_true')
+-    args=p.parse_args()
+-    root=Path.cwd()
+-    print('正在生成 408 操作系统示例…')
+-    build(root,'offline' if args.offline else 'local',not args.lessons_only)
+-    print('课程首页',root/'讲义'/'操作系统'/'index.html')
++    args = p.parse_args()
++    root = Path.cwd()
++    course = Course(root, SAMPLES[args.subject])
++    print(f'正在生成《{course.name}》…')
++    build(root,'offline' if args.offline else 'local',not args.lessons_only,args.subject)
++    print('课程首页',course.public/'index.html')
+     if not args.offline:
+-        from state_store import read
+-        port=read(root/'teachers'/'操作系统'/'local-server.json')['port']
++        port = read(course.private/'local-server.json')['port']
+         print('本机地址 http://127.0.0.1:%d/' % port)
+diff --git a/scripts/evaluate_course.py b/scripts/evaluate_course.py
+index d4523f6..0b31ffc 100644
+--- a/scripts/evaluate_course.py
++++ b/scripts/evaluate_course.py
+@@ -7,7 +7,7 @@ from pathlib import Path
+ from statistics import median
+ from math import ceil
+ 
+-MEASURES = ('open_ms','feedback_ms','tool_calls','internal_retries','input_tokens','output_tokens',
++MEASURES = ('model_calls','open_ms','feedback_ms','tool_calls','internal_retries','input_tokens','output_tokens',
+             'cache_read_tokens','cache_write_tokens','image_units','tool_result_chars','cost')
+ RUBRIC = ('accuracy','causality','feedback','boundaries','transfer')
+ 
+@@ -20,7 +20,7 @@ def summarize(rows):
+     result = []
+     for (case,version,start,temp), trials in groups.items():
+         stats = dict(case=case,variant=version,start=start,temperature=temp,n=len(trials))
+-        for field in ('first_transfer','next_day'):
++        for field in ('first_transfer','next_day','day_7','reteach_transfer'):
+             counts = Counter(t.get(field) or 'unknown' for t in trials)
+             if set(counts)-{'pass','fail','assisted','missing','unknown'}:
+                 raise ValueError('无效迁移结果')
+diff --git a/scripts/gallery.py b/scripts/gallery.py
+new file mode 100644
+index 0000000..6215322
+--- /dev/null
++++ b/scripts/gallery.py
+@@ -0,0 +1,81 @@
++"""Build a read-only sample gallery from the real demo publisher."""
++import argparse
++from html import escape
++from pathlib import Path
++import tempfile
++from urllib.parse import unquote, urlsplit
++
++if __package__:
++    from . import demo, verify_page, publication
++    from .state_store import VERSION
++else:
++    import demo, verify_page, publication
++    from state_store import VERSION
++
++CARDS = {
++    'math': ('数学推理', '围栏一样长，菜地就一样大吗？', '拖动宽度，数一数多出了几格。'),
++    'reading': ('史料阅读', '一张告示能证明开门了吗？', '从值班簿里找到一句反证。'),
++    'english': ('英语表达', '怎么让同事一看就知道该怎么回复？', '换一个介词，比较两个时间约定。'),
++    'coding': ('程序设计', '找到一个 4，为什么还要继续找？', '跟踪二分查找的左右边界。'),
++    'writing': ('写作修改', '第一次来的人能找到教室吗？', '给陌生读者改一条路线指引。'),
++    'decision': ('活动策划', '读书会选场地，最便宜就够了吗？', '改变到场人数，找出改选的时刻。'),
++    'recall': ('识记辨别', '三枚印记，怎样不再混淆？', '撤掉选项，试试从两端回忆。'),
++    'scheduling': ('计算机专题', '短任务后来，谁先用处理器？', '切换时间片，对照按比例画出的执行区间。'),
++    '408': ('原版专项', '谁能打断一个死循环？', '从内核接管开始，体验 U1 四课与配套练习。'),
++}
++
++
++def catalog():
++    cards = []
++    for i, (key,(subject,title,action)) in enumerate(CARDS.items(),1):
++        start = 'unit-01-01' if key=='408' else 'lesson'
++        links = f'<a class="start" href="{key}/{start}.html">进入课堂 <span>→</span></a>'
++        if key!='408':
++            links += f'<a href="{key}/transfer.html">独立变式</a>'
++        links += f'<a href="{key}/index.html">课程目录</a>'
++        cards.append(f'<article><header><span>{escape(subject)}</span><small>{i:02d}</small></header>'
++                     f'<h2>{escape(title)}</h2><p>{escape(action)}</p><footer>{links}</footer></article>')
++    return (Path(__file__).with_name('gallery_template.html').read_text(encoding='utf-8')
++            .replace('<!--VERSION-->', VERSION).replace('<!--CARDS-->', '\n'.join(cards)))
++
++
++def build(target):
++    target=Path(target)
++    if target.exists():
++        raise ValueError('请指定尚不存在的输出目录')
++    target.mkdir(parents=True)
++    with tempfile.TemporaryDirectory() as tmp:
++        root=Path(tmp).resolve()
++        for key,course in demo.SAMPLES.items():
++            demo.build(root,subject=key)
++            folder=target/key
++            folder.mkdir()
++            for src in (root/'讲义'/course).glob('*.html'):
++                page=src.read_text(encoding='utf-8')
++                if str(root) in page or 'data-api-token=' in page or 'class="btn btn-primary quiz-submit"' in page:
++                    raise ValueError('离线课件含工作区信息或在线交卷按钮')
++                anchor = '<a class="gallery-back" href="../index.html">← 全部试课</a>'
++                page=page.replace('</main>',anchor+'</main>',1)
++                if anchor not in page:
++                    raise ValueError('未找到课件主区域 '+src.name)
++                (folder/src.name).write_text(page,encoding='utf-8')
++    (target/'index.html').write_text(catalog(),encoding='utf-8')
++    for page in target.rglob('*.html'):
++        if not verify_page.verify_file(page)['ok']:
++            raise ValueError('页面结构校验失败 '+str(page))
++        parser=publication.Links()
++        parser.feed(page.read_text(encoding='utf-8'))
++        for href in parser.links:
++            url=urlsplit(href)
++            if url.scheme or not url.path:
++                continue
++            path=(page.parent/unquote(url.path)).resolve()
++            if not path.is_relative_to(target.resolve()) or not path.is_file():
++                raise ValueError('示例内链接失效 '+href)
++    return target/'index.html'
++
++
++if __name__=='__main__':
++    p=argparse.ArgumentParser(description=__doc__)
++    p.add_argument('output',type=Path)
++    print(build(p.parse_args().output))
+diff --git a/scripts/gallery_template.html b/scripts/gallery_template.html
+new file mode 100644
+index 0000000..7feaa75
+--- /dev/null
++++ b/scripts/gallery_template.html
+@@ -0,0 +1,41 @@
++<!doctype html>
++<html lang="zh-CN">
++<head>
++<meta charset="utf-8">
++<meta name="viewport" content="width=device-width, initial-scale=1">
++<title>九间课堂 · Teacher Skill 离线试课</title>
++<style>
++*{box-sizing:border-box}
++:root{--paper:#f8f7ef;--ink:#173b35;--muted:#50655d;--line:#c4cec4;--accent:#08624e;--card:#fffef9}
++body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.7 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
++main{max-width:1160px;margin:auto;padding:0 clamp(18px,5vw,58px) 44px}
++.mast,header,footer,.lead,.after{display:flex;align-items:center;justify-content:space-between;gap:14px}
++.mast{border-bottom:1px solid var(--line);padding:24px 0;font-size:14px;color:var(--muted)}
++.mast b{color:var(--ink);font-size:17px;letter-spacing:.01em}.mast b:before{content:"";display:inline-block;width:12px;height:16px;border:2px solid var(--accent);border-left-width:5px;border-radius:2px;margin-right:9px;vertical-align:-3px}
++.lead{padding:42px 0 35px;align-items:end;flex-wrap:wrap}.lead p{max-width:30em;line-height:1.85;margin:0;color:var(--muted)}
++h1,h2{font-family:"Songti SC","STSong","Noto Serif CJK SC",serif;text-wrap:balance}
++h1{font-size:clamp(32px,4.6vw,52px);line-height:1.25;margin:9px 0 0;letter-spacing:.01em}
++small,.kicker{font:600 13px/1.4 ui-monospace,monospace;letter-spacing:.09em}.kicker{color:var(--accent)}
++section{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
++article{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;min-height:256px;--tone:#126650}
++article:nth-child(3n+2){--tone:#964418}article:nth-child(3n){--tone:#3f5885}
++header{color:var(--tone);font-size:14px;font-weight:650}header span:before{content:"";display:inline-block;width:19px;height:3px;background:currentColor;vertical-align:middle;margin-right:9px}
++h2{font-size:23px;line-height:1.45;margin:18px 0 9px}
++article p{margin:0 0 22px;color:var(--muted);font-size:15px}
++footer{margin-top:auto;border-top:1px solid var(--line);padding-top:8px;flex-wrap:wrap;gap:4px 12px;justify-content:flex-start}
++a{display:inline-flex;align-items:center;color:var(--muted);font-size:14px;min-height:42px;text-decoration:none}
++.start{font-weight:700;color:var(--tone);margin-right:auto}.start span{margin-left:6px;font-size:18px}
++a:hover{text-decoration:underline;text-underline-offset:4px}a:focus-visible{outline:3px solid var(--tone);outline-offset:3px}
++.after{margin:26px 0 0;color:var(--muted);font-size:14px;align-items:start}.after b{white-space:nowrap}.after p{margin:0;flex:1}
++@media(max-width:1000px){section{grid-template-columns:repeat(2,minmax(0,1fr))}.lead{align-items:start;flex-direction:column}.lead p{max-width:none}}
++@media(max-width:680px){section{grid-template-columns:1fr}.lead{padding:28px 0 22px}article{min-height:0;padding:18px}.mast{padding:17px 0;font-size:12px}.mast b{font-size:15px}.after{flex-direction:column;gap:4px}h2{font-size:21px}}
++@media(prefers-color-scheme:dark){:root{--paper:#13211f;--ink:#ecf3eb;--muted:#b6cabe;--line:#38514b;--accent:#9cdaca;--card:#1c302d}article{--tone:#9cdaca}article:nth-child(3n+2){--tone:#ffbd8a}article:nth-child(3n){--tone:#b8cdff}}
++</style>
++</head>
++<body><main>
++<div class="mast"><b>Teacher Skill</b><span>离线试课　v<!--VERSION--></span></div>
++<div class="lead"><div><span class="kicker">01 – 09　/　自主学习</span><h1>从一个问题开始</h1></div>
++<p>先选一节课，跟着示范试一遍。完成答题卡后，再打开独立变式，看看换了条件还能不能解决。</p></div>
++<section aria-label="可选课堂"><!--CARDS--></section>
++<div class="after"><b>关于这份试课</b><p>页面可在本机练习和导出，不会自动把答案交给老师。正式批改与进度记录请在自己的工作区生成课程。示例包含参考解法，仅供学习。</p></div>
++</main></body></html>
+diff --git a/scripts/lesson_html.py b/scripts/lesson_html.py
+index da979a1..6841779 100644
+--- a/scripts/lesson_html.py
++++ b/scripts/lesson_html.py
+@@ -101,7 +101,7 @@ LIST_RE = re.compile(r"^(\s*)([-*+]|\d+\.)\s+(.*)$")
+ HEADING_RE = re.compile(r"^(#{1,4})\s+(.*)$")
+ FENCE_RE = re.compile(r"^\s*(```+|~~~+)\s*([A-Za-z0-9_+\-]*)\s*$")
+ CALLOUT_RE = re.compile(r"^\s*:::\s*([A-Za-z][A-Za-z0-9_\-]*)(?:\s+(.*))?\s*$")
+-TABLE_SEP_RE = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$")
++TABLE_SEP_RE = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$")
+ HR_RE = re.compile(r"^\s*(?:-{3,}|\*{3,}|_{3,})\s*$")
+ FM_KEY_RE = re.compile(r"^([A-Za-z0-9_\-\u4e00-\u9fff]+)\s*:\s*(.*)$")
+ 
+@@ -426,7 +426,7 @@ class MarkdownRenderer:
+                     code_lines.append(lines[j])
+                     j += 1
+                 code = "\n".join(code_lines)
+-                if lang.lower() in ("predict", "walkthrough"):
++                if lang.lower() in classroom.BLOCKS:
+                     try:
+                         out.append(classroom.render_block(lang.lower(), code))
+                     except (ValueError, TypeError) as exc:
+@@ -790,6 +790,9 @@ class MarkdownRenderer:
+     def _render_table(self, lines: Sequence[str], start: int) -> Tuple[str, int]:
+         header = _split_table_row(lines[start])
+         sep = _split_table_row(lines[start + 1])
++        if len(header) != len(sep):
++            raise ValueError("表格列数不符，正文第 %d 行表头 %d 列、分隔行 %d 列" %
++                             (start + 1, len(header), len(sep)))
+         aligns: List[str] = []
+         for cell in sep:
+             cell = cell.strip()
+@@ -902,7 +905,7 @@ def _split_table_row(line: str) -> List[str]:
+         value = value[1:]
+     if value.endswith("|"):
+         value = value[:-1]
+-    return [part.strip() for part in value.split("|")]
++    return [part.strip().replace(r"\|", "|") for part in re.split(r"(?<!\\)\|", value)]
+ 
+ 
+ # ---------------------------------------------------------------------------
+@@ -1741,6 +1744,7 @@ def render_quiz_card(
+     sheet = meta.get('_sheet')
+     if sheet:
+         questions = sheet['parts']
++        labels = assessment.labels_for(questions)
+     elif any('parts' in q for q in questions if isinstance(q, dict)):
+         questions = assessment.flatten(questions)
+     blocks: List[str] = []
+@@ -1779,7 +1783,7 @@ def render_quiz_card(
+         else:
+             body = (
+                 '<textarea class="quiz-text" data-qid="%s" '
+-                'aria-label="作答" placeholder="写下判断和关键理由…"></textarea>'
++                'aria-label="作答" placeholder="在这里写下你的回答…"></textarea>'
+                 % _escape(qid)
+             )
+         hint = str(question.get("hint") or "").strip()
+@@ -1789,7 +1793,7 @@ def render_quiz_card(
+         explanation = str(question.get("explanation") or "").strip()
+         answer_parts: List[str] = []
+         if answer not in (None, ""):
+-            answer_parts.append("<p><strong>答案：</strong>%s</p>" % _inline(str(answer)))
++            answer_parts.append("<p><strong>参考答案</strong>　%s</p>" % _inline(str(answer)))
+         if explanation:
+             answer_parts.append("<p>%s</p>" % _inline(explanation))
+         answer_html = ""
+@@ -1804,7 +1808,7 @@ def render_quiz_card(
+                 answer_html = answer_html.replace('class="quiz-answer"', 'class="quiz-answer" hidden')
+                 body = body.replace('给我一点提示', '看提示（本问计为辅助）')
+             elif qtype == 'text':
+-                body += '<small>自查 · 判断有依据吗？说明了条件改变的影响吗？</small>'
++                body += '<small>自查 · 逐项对照任务要求，还有哪一处没写清楚？</small>'
+         blocks.append(
+             '<div class="quiz-question" data-qid="%s" data-qtype="%s">'
+             '<div class="quiz-q-title">第 %d 题</div>'
+@@ -1814,9 +1818,7 @@ def render_quiz_card(
+ 
+         if sheet:
+             feedback = {k: question.get(k) for k in ('answer','feedback','explanation')}
+-            label = '第 %d 题' % question['number']
+-            if question['part_id'] != 'main':
+-                label += ' · ' + _escape(question['part_id'])
++            label = labels[qid]
+             blocks[-1] = blocks[-1].replace('第 %d 题' % idx, label + ' <span class="aid-status"></span>', 1)
+             blocks[-1] = blocks[-1].replace('data-qtype=', 'data-feedback="%s" data-qtype=' %
+                 _escape(json.dumps(feedback, ensure_ascii=False)), 1)
+@@ -1899,7 +1901,7 @@ def _render_deck(content_html: str) -> Tuple[str, List[str]]:
+     intro = [
+         '<section class="deck-step active" id="step-1" data-step="0" aria-hidden="false">',
+         '<div class="step-kicker">开始</div>',
+-        "<p>本单元共 %d 个步骤。建议按顺序阅读；有疑问随时在聊天里问，做完练习再提交答案。</p>"
++        "<p>本单元共 %d 个步骤。先试一试，遇到疑问可以回到对话提问。最后用答题卡提交。</p>"
+         % content_total,
+     ]
+     if preamble:
+@@ -2167,7 +2169,9 @@ __ASK__
+         "__VERSION__": VERSION,
+         "__TITLE__": html.escape(title),
+         "__COURSE__": html.escape(course),
+-        "__CSS__": COMMON_CSS + QUIZ_CSS + VIVID_CSS + classroom.CSS,
++        "__CSS__": COMMON_CSS + QUIZ_CSS + VIVID_CSS + classroom.CSS + (
++            (classroom.UI/'experiment.css').read_text(encoding='utf-8')
++            if any(tag in content_html for tag in ('class="experiment"', 'class="gantt"')) else ''),
+         "__ASK__": classroom.ASK,
+         "__CHAT__": "" if standalone else '<a class="btn back-to-chat" id="back-to-chat" href="#" hidden>← 返回对话</a>',
+         "__BODY_CLASS__": body_class,
+@@ -2183,7 +2187,8 @@ __ASK__
+         "__PREV__": prev_html,
+         "__NEXT__": next_html,
+         "__GENERATED__": date.today().isoformat(),
+-        "__JS__": LESSON_JS + (ANSWER_JS if meta.get('_sheet') else QUIZ_JS) + DECK_JS + VIVID_JS + classroom.JS,
++        "__JS__": LESSON_JS + (ANSWER_JS if meta.get('_sheet') else QUIZ_JS) + DECK_JS + VIVID_JS + classroom.JS + (
++            (classroom.UI/'experiment.js').read_text(encoding='utf-8') if 'class="experiment"' in content_html else ''),
+     }
+     page = re.sub(r"__[A-Z][A-Z_]*?__", lambda m: replacements.get(m[0], m[0]), page)
+     return re.sub(r"(?m)^ +$", "", page)
+diff --git a/scripts/publication.py b/scripts/publication.py
+index db05084..0be4086 100644
+--- a/scripts/publication.py
++++ b/scripts/publication.py
+@@ -14,11 +14,11 @@ from urllib.parse import quote, unquote, urlparse
+ from urllib.request import urlopen
+ 
+ if __package__:
+-    from . import lesson_html as html, check_lesson, verify_page, dsh_host, dsh_register, curriculum, assessment
++    from . import lesson_html as html, check_lesson, verify_page, dsh_host, dsh_register, curriculum, assessment, teaching
+     from .state_store import VERSION, ident, digest, read, dumps, atomic
+     from .course_paths import course_key
+ else:
+-    import lesson_html as html, check_lesson, verify_page, dsh_host, dsh_register, curriculum, assessment
++    import lesson_html as html, check_lesson, verify_page, dsh_host, dsh_register, curriculum, assessment, teaching
+     from state_store import VERSION, ident, digest, read, dumps, atomic
+     from course_paths import course_key
+ 
+@@ -201,10 +201,9 @@ def preview(course, args):
+ 
+ def publish(course, args):
+     raw = args.file.read_text(encoding='utf-8-sig')
+-    errors, notes = check_lesson.check(raw)
++    errors, notes, meta, content, headings, quiz = check_lesson.inspect_lesson(raw)
+     if errors:
+         raise ValueError(' / '.join(errors))
+-    meta, body = html.parse_frontmatter(raw)
+     if meta['course'] != course.name:
+         raise ValueError('讲稿 course 与目标课程不一致')
+     if any(k.startswith('_') or k in ('api_token','api_path','server_url','workspace') for k in meta):
+@@ -219,9 +218,6 @@ def publish(course, args):
+     lesson_id = ident(str(meta.get('lesson_id') or aid))
+     filename = aid + '.html'
+     target = course.public/filename
+-    renderer = html.MarkdownRenderer()
+-    content, headings = renderer.render(html.strip_leading_h1(body))
+-    quiz = renderer.quiz
+     host = {'mode':args.mode,'capabilities':[], 'workspace':args.workspace or course.root.name}
+     if args.mode in ('auto','dsh'):
+         host = doctor(course,args,True)
+@@ -366,6 +362,7 @@ def publish(course, args):
+                 cache.unlink(missing_ok=True)
+             elif not host['cached']:
+                 atomic(cache,dumps(host))
+-    return dict(file=str(target), index=str(course.public/'index.html'), link=link,
++    return dict(guide=teaching.navigation(meta,headings,len(quiz['questions']),delivery,link),
++                file=str(target), index=str(course.public/'index.html'), link=link,
+                 delivery=delivery, host=host['mode'], build=build, sheet=art[aid]['sheet'],
+                 cached=cache_hit, host_cached=host.get('cached',False), notes=notes, revision=state['revision'])
+diff --git a/scripts/state_store.py b/scripts/state_store.py
+index a7ddcbc..ae8fc9b 100644
+--- a/scripts/state_store.py
++++ b/scripts/state_store.py
+@@ -15,7 +15,7 @@ if __package__:
+ else:
+     from course_paths import safe_component, course_key
+ 
+-VERSION = '5.0.0'
++VERSION = '5.1.0'
+ SCHEMA = 'teacher.skill/state/v2'
+ 
+ 
+diff --git a/scripts/teacher.py b/scripts/teacher.py
+index bb31e20..ce63106 100644
+--- a/scripts/teacher.py
++++ b/scripts/teacher.py
+@@ -12,10 +12,10 @@ import zipfile
+ from pathlib import Path
+ 
+ if __package__:
+-    from . import assessment, curriculum, publication
++    from . import assessment, curriculum, publication, teaching
+     from .state_store import Course, SCHEMA, VERSION, default_state, digest, dumps, ident, read, now
+ else:
+-    import assessment, curriculum, publication
++    import assessment, curriculum, publication, teaching
+     from state_store import Course, SCHEMA, VERSION, default_state, digest, dumps, ident, read, now
+ 
+ 
+@@ -28,14 +28,24 @@ def init(course, args):
+             if (course.public/'index.html').exists():
+                 raise ValueError('已存在课程首页，先使用 migrate 预演')
+             route = read(args.route) if args.route else {}
++            if not isinstance(route,dict):
++                raise ValueError('路线应为 JSON 对象')
++            default_args = argparse.Namespace()
++            teaching.brief(course.name, route, {}, default_args)
++            if teaching.options(args):
++                route.setdefault('teaching', {}).update(teaching.options(args))
++            for unit in curriculum.route_units(route).values():
++                teaching.brief(course.name, route, unit, default_args)
+             state = curriculum.initialize(course,default_state(course.name),route)
+-            state['fixed_route'] = bool(route)
++            state['fixed_route'] = bool(state['requirements'])
+             state['fixed_concepts'] = {k:bool(v) for k,v in state['requirements'].items()}
+             if args.materials:
+                 update_materials(state,course,args.materials)
+             publication.save(course,state,{})
+             reused = False
+-    return dict(course_id=state['course_id'], workspace_id=state['workspace_id'],
++    first = next(iter(curriculum.route_units(state['route']).values()), {})
++    return dict(teaching=teaching.brief(course.name,state['route'],first,argparse.Namespace(),state['user']['level']),
++                course_id=state['course_id'], workspace_id=state['workspace_id'],
+                 reused=reused, revision=state['revision'], state=str(course.state), directory=str(course.public))
+ 
+ 
+@@ -122,6 +132,8 @@ def export_records(course, state):
+ 
+ 
+ def execute(args):
++    if args.command == 'plan':
++        return dict(teaching=teaching.brief('', {}, {}, args))
+     course = Course(args.workspace_root,args.course)
+     cmd = args.command
+     if cmd=='doctor':
+@@ -186,7 +198,8 @@ def execute(args):
+         info = curriculum.route_units(state['route']).get(uid,{})
+         req = state['requirements'].get(uid,[])
+         concepts = state['mastery']['concepts']
+-        return dict(unit_id=uid,goal=info.get('goal') or info.get('title') or state['user']['learning_goal'],
++        return dict(teaching=teaching.brief(course.name,state['route'],info,args,state['user']['level']),
++                    unit_id=uid,goal=info.get('goal') or info.get('title') or state['user']['learning_goal'],
+                     prerequisites=info.get('prerequisites',[]),level=state['user']['level'],
+                     concepts=req, errors={c:concepts[c]['last_error'] for c in req if concepts.get(c,{}).get('last_error')},
+                     sources=curriculum.sources(course,state,uid),template=publication.template_id(),
+@@ -198,9 +211,16 @@ def parser():
+     root = argparse.ArgumentParser(description=__doc__)
+     root.add_argument('--version',action='version',version=VERSION)
+     commands = root.add_subparsers(dest='command',required=True)
+-    for name in ('doctor','init','prepare','preview','publish','answers','submit','grade','next','migrate',
++    for name in ('plan','doctor','init','prepare','preview','publish','answers','submit','grade','next','migrate',
+                  'skip','resume','materials','recover','sync','export'):
+         p = commands.add_parser(name)
++        if name in ('plan','init','prepare'):
++            p.add_argument('--subject')
++            p.add_argument('--task',choices=['auto', *teaching.PROFILES])
++            p.add_argument('--level',choices=teaching.LEVELS)
++            p.add_argument('--exam',action=argparse.BooleanOptionalAction, default=None)
++        if name=='plan':
++            continue
+         p.add_argument('--course',required=True)
+         p.add_argument('--workspace-root',type=Path,default=Path.cwd())
+         if name in ('doctor','publish'):
+diff --git a/scripts/teaching.py b/scripts/teaching.py
+new file mode 100644
+index 0000000..de04348
+--- /dev/null
++++ b/scripts/teaching.py
+@@ -0,0 +1,77 @@
++"""Small teaching briefs. Select the assessed performance before the subject."""
++from __future__ import annotations
++
++# opener, model, acceptable evidence, changed condition, optional medium
++PROFILES = {
++    'general': ('拿出一个具体例子，先试着判断或做一步。', '完整示范，把选择和理由一一对应。',
++                '给一份未见过的任务，指出完成标准和自检办法。', '改一个会影响判断的条件，再解释如何调整。', '实物描述或对照样例'),
++    'recall': ('给一个线索，先不看选项回忆。', '把易混项放在一起，找能排除邻项的特征。',
++               '撤掉线索后独立提取，并辨认一个近似干扰项。', '换提示方向、上下文或分类对象，延迟再测。', '遮盖卡或分类表'),
++    'reason': ('先估数量级、方向或可行性。', '翻译已知量，经关键关系推到结论，换一种方法验算。',
++               '独立写出关键依据、结论与核验，接受等价推导。', '撤销一项前提或逆向求解，检查原结论还能否成立。', '关系图、数轴或参数对照'),
++    'procedure': ('给最小输入，先试第一步。', '跟踪每一步的条件、动作与状态，解释为什么不会丢失正确结果。',
++                  '用新输入执行，交出关键中间状态和验证结果。', '改变初始状态、顺序或边界，让旧办法暴露失效点。', '状态表、逐步推演或比例时间轴'),
++    'evidence': ('读一小段可定位材料，先分清观察和推断。', '并列两种解释，逐条权衡支持、反证和材料缺口。',
++                 '引用准确，证据能支持主张，回应竞争解释并限定结论。允许多解。', '增加一条冲突证据或更换来源，重估结论的强弱。', '原文批注或证据对照'),
++    'language': ('明确说给谁听，在什么场合，希望对方做什么。', '保持意图不变，只改一个表达，比较语义、语气或搭配。',
++                 '在新场景产出完整表达，按意思、自然度和场合评价，接受合理变体。', '更换受众、关系或交流目的，再改写并说明选择。', '最小对比或短对话'),
++    'create': ('给一个真实用途，先交一小段草稿或动作描述。', '示范修改前后，指出每次修改解决了哪个可观察的问题。',
++               '交作品或过程证据，按事先公开的分项标准给具体修改建议。未观察到的技能保留未知。', '改变受众、材料或限制，提交修订并解释取舍。', '样稿对照或评价量表'),
++    'decision': ('说明目标与限制，先选一种方案。', '逐项权衡备选方案、代价和不确定性，指出可能翻转决策的条件。',
++                 '新情境下给出选择、证据、放弃的收益和重新评估的触发点。', '更换优先级或资源约束，重新比较可行方案。', '决策表或情境切换'),
++}
++LEVELS = {
++    'unknown': '用一次低门槛尝试探查基础，跳过时保留未知。',
++    'beginner': '从熟悉场景讲清目标、最少术语和一个先修动作，再进入正式任务。',
++    'intermediate': '给半成品，让学生补最容易跳过的一步并自检。',
++    'advanced': '从反例、歧义或多种解法切入，按表现回补先修。',
++}
++DEFAULTS = {}
++for task, subjects in {
++    'reason': 'math 数学 physics 物理 chemistry 化学',
++    'procedure': 'programming 编程 408 操作系统',
++    'language': 'english 英语 法语 日语',
++    'evidence': 'chinese 语文 历史 history 阅读',
++    'create': '写作 设计 美术',
++    'decision': '管理 项目管理',
++}.items():
++    DEFAULTS.update(dict.fromkeys(subjects.split(), task))
++
++
++def options(args):
++    return {name: getattr(args, name) for name in ('task','level','subject','exam')
++            if getattr(args, name, None) is not None}
++
++
++def brief(course, route, unit, args, learner=None):
++    settings = {}
++    for layer in (route, unit):
++        block = layer.get('teaching', {})
++        if not isinstance(block, dict):
++            raise ValueError('teaching 须为对象')
++        settings.update(block)
++    settings.update(options(args))
++    subject = settings.get('subject') or unit.get('subject') or route.get('subject') or course
++    if not isinstance(subject, str):
++        raise ValueError('subject 须为文本')
++    task = settings.get('task', 'auto')
++    if task == 'auto':
++        task = DEFAULTS.get(subject.strip().lower(), 'general')
++    level = settings.get('level', learner if learner in tuple(LEVELS) else 'unknown')
++    exam = settings.get('exam', False)
++    if task not in tuple(PROFILES) or level not in tuple(LEVELS) or type(exam) is not bool:
++        raise ValueError('请核对 teaching.task、level 和 exam')
++    opener, model, evidence, transfer, media = PROFILES[task]
++    return dict(subject=subject or '未指定', task=task, level=level, scaffold=LEVELS[level],
++                opener=opener, model=model, evidence=evidence, transfer=transfer, optional_media=media,
++                exam=exam, assessment=('按明确的考试范围对照题型和给分点，区分真题与自拟题。'
++                                      if exam else '在真实用途下独立完成，按可观察表现给反馈。'))
++
++
++def navigation(meta, headings, count, delivery, link):
++    first = meta.get('first_step') or next(('从「'+h['text']+'」开始。' for h in headings if h['level']==2),
++                                           '先试做开头的任务。')
++    submit = ('在答题卡复制或导出答卷，回到原对话交给老师。'
++              if delivery == 'offline' else '在答题卡提交。未收到通知时，回到对话说“答好了”。')
++    return dict(title=meta['title'], first_step=first, questions=count, submit=submit,
++                verified_link=link or None)
+diff --git a/scripts/ui/answers.js b/scripts/ui/answers.js
+index 5ec58c9..744bd77 100644
+--- a/scripts/ui/answers.js
++++ b/scripts/ui/answers.js
+@@ -44,7 +44,7 @@
+       submit.textContent = state.receipt ? '已交卷' : locked ? '提交已保存的答案' : '提交答案';
+     }
+     $('.result').hidden = !state.receipt || !info.results;
+-    if (state.receipt) status.textContent = '已交卷 · 回执 '+state.receipt+'。'+
++    if (state.receipt) status.textContent = '已交卷。'+
+       (info.events && state.notified ? '已通知老师。' : '请回到对话告诉老师“答好了”。');
+     else if (locked) status.textContent = '首份答案已在本页锁定，尚未确认送达。';
+     store();
+@@ -155,7 +155,7 @@
+       state.notified=r.notified===true;
+       busy=false;draw();
+     } catch(e) {
+-      busy=false;draw();fallback(p,'尚未确认交卷（'+e.message+'）。可重试同一份，或手动复制。');
++      busy=false;draw();fallback(p,'尚未确认交卷。可重试同一份，或手动复制。');
+     }
+   };
+   $('.result').onclick=async()=>{
+@@ -169,7 +169,7 @@
+           const link=document.createElement('a');link.href=r.next.href;link.textContent=' 打开下一步 →';status.append(link);
+         }
+       }
+-    }catch(_){status.textContent='暂时无法获取批改，请带回执回到对话。';}
++    }catch(_){status.textContent='暂时无法获取批改，请回到对话告诉老师你提交的是哪一课。';}
+   };
+   if(info.questions && marker>=0){
+     const dialog=document.querySelector('#ask-box'), output=dialog.querySelector('[role=status]');
+diff --git a/scripts/ui/classroom.js b/scripts/ui/classroom.js
+index 7348257..e696c59 100644
+--- a/scripts/ui/classroom.js
++++ b/scripts/ui/classroom.js
+@@ -12,8 +12,7 @@
+       result.className = 'pick-result ' + (correct ? 'right' : 'retry');
+       if(!correct) errors++;
+       result.textContent = (correct ? '对了。' : '再想一步。') + button.dataset.note +
+-        (correct ? ' 用自己的话说说，改变哪个条件会让答案不同？' :
+-          errors>1 ? ' 换一种表示，画出前后两种状态，再试一次。' : '');
++        (!correct && errors>1 ? ' 先说说你依据的是哪条线索，再试一次。' : '');
+     }));
+   });
+   all(document, '.walk').forEach(box => {
+diff --git a/scripts/ui/experiment.css b/scripts/ui/experiment.css
+new file mode 100644
+index 0000000..cd61efd
+--- /dev/null
++++ b/scripts/ui/experiment.css
+@@ -0,0 +1,28 @@
++
++.experiment,.gantt{min-width:0;max-width:100%;margin:1.25em 0;overflow-wrap:anywhere}
++.experiment{background:var(--card);border:1px solid var(--border);padding:clamp(14px,3vw,24px);border-radius:16px}
++.experiment .case-tools:not([hidden]){display:flex;align-items:center;gap:16px;margin-block:14px 20px}
++.case-tools input{width:100%;min-width:0;accent-color:var(--action);cursor:pointer;height:38px}
++.case-panel[hidden]{display:none!important}
++.case-panel strong{color:var(--accent)}
++.case-panel p.case-result{font-size:1.12em;font-weight:650;margin:10px 0 0}
++.case-panel p:last-child{margin:6px 0 0}
++.area-grid{display:grid;gap:1px;padding:1px;background:var(--accent);margin:14px 0}
++.area-grid i{aspect-ratio:1;background:var(--accent-soft)}
++.gantt figcaption{font-size:.86em;color:var(--muted);text-align:left;margin-bottom:10px}
++.time-scroll{padding:8px 24px;overflow-x:auto;max-width:100%}
++.time-track{display:grid;position:relative;padding:0 0 30px;line-height:1.55;font-variant-numeric:tabular-nums}
++.time-track i{position:absolute;left:0;top:100%;transform:translate(-50%,4px);color:var(--text);font-size:13px;font-style:normal}
++.time-track .end-tick{top:auto;bottom:6px;left:100%}
++.tone-0{background:#116659}.tone-1{background:#98451c}.tone-2{background:#385390}
++.tone-3{background:#773f79}.tone-4{background:#604f18}.tone-5{background:#315865}
++.time-track .band{position:relative;min-width:0;color:white;text-align:center;box-shadow:inset 1px 0 0 #ffffffad}
++.time-track b{display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;padding:11px 2px}
++.gantt ul.time-key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:.85em;list-style:none;padding:0;margin:4px 0}
++.time-key li{margin:0}.time-key .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
++@media print{
++  .case-tools,.time-scroll{display:none!important}
++  .case-panel[hidden]{display:block!important}
++  .case-panel{break-inside:avoid;margin-bottom:14pt}
++  .area-grid i{border:1px solid}
++}
+diff --git a/scripts/ui/experiment.js b/scripts/ui/experiment.js
+new file mode 100644
+index 0000000..7ddeb8e
+--- /dev/null
++++ b/scripts/ui/experiment.js
+@@ -0,0 +1,23 @@
++
++(function () {
++  "use strict";
++  document.querySelectorAll('.experiment').forEach(box => {
++    const panels = [...box.querySelectorAll('.case-panel')];
++    const control = box.querySelector('input');
++    const prev = box.querySelector('.case-prev');
++    const next = box.querySelector('.case-next');
++    function select(n) {
++      n = Math.min(panels.length - 1, Math.max(0, n));
++      control.value = String(n);
++      panels.forEach((panel, i) => { panel.hidden = i !== n; });
++      control.setAttribute('aria-valuetext', panels[n].dataset.label);
++      prev.disabled = n === 0;
++      next.disabled = n === panels.length - 1;
++    }
++    control.addEventListener('input', () => select(Number(control.value)));
++    prev.addEventListener('click', () => select(Number(control.value) - 1));
++    next.addEventListener('click', () => select(Number(control.value) + 1));
++    select(0);
++    box.querySelector('.case-tools').hidden = false;
++  });
++})();
+diff --git a/scripts/usage_report.py b/scripts/usage_report.py
+new file mode 100644
+index 0000000..49f29ed
+--- /dev/null
++++ b/scripts/usage_report.py
+@@ -0,0 +1,61 @@
++"""Aggregate one anonymized trial. Counters are deltas, never cumulative snapshots."""
++import argparse
++import json
++import math
++from pathlib import Path
++
++FIELDS = ('model_calls','tool_calls','retries','uncached_input_tokens','cache_read_tokens',
++          'cache_write_tokens','output_tokens','elapsed_ms','cost')
++STAGES = ('intake','prepare','author','publish','grade','followup','other')
++
++
++def summarize(rows):
++    groups, seen = {}, set()
++    if not rows:
++        raise ValueError('没有计量记录')
++    currency = None
++    for row in rows:
++        if not isinstance(row,dict) or row.get('stage') not in STAGES:
++            raise ValueError('需要有效的 stage')
++        if set(row)-set(FIELDS)-{'event_id','stage','currency'}:
++            raise ValueError('存在未约定字段，请先转换为脱敏的增量记录')
++        key = row.get('event_id')
++        if not isinstance(key,str) or not key.strip() or key in seen:
++            raise ValueError('每行须有唯一 event_id')
++        seen.add(key)
++        for field in FIELDS:
++            v = row.get(field)
++            if v is None:
++                continue
++            valid = type(v) is int or (field in ('cost','elapsed_ms') and type(v) is float and math.isfinite(v))
++            if not valid or v < 0:
++                raise ValueError('无效增量 '+field)
++        if row.get('cost') is not None:
++            code = row.get('currency')
++            if not isinstance(code,str) or not code.strip() or (currency and currency!=code):
++                raise ValueError('有金额时须使用统一币种或计费单位')
++            currency = code
++        groups.setdefault(row['stage'],[]).append(row)
++
++    def totals(group):
++        result = {'events':len(group)}
++        for field in FIELDS:
++            values = [r.get(field) for r in group]
++            result[field] = None if None in values else sum(values)
++        # Cache writes may overlap fresh input. Report them separately.
++        counts = [result[f] for f in ('uncached_input_tokens','cache_read_tokens','output_tokens')]
++        result['total_tokens'] = None if None in counts else sum(counts)
++        return result
++
++    return dict(currency=currency, totals=totals(rows), stages={k:totals(g) for k,g in groups.items()})
++
++
++if __name__ == '__main__':
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument('file',type=Path)
++    args = parser.parse_args()
++    try:
++        rows = [json.loads(line) for line in args.file.read_text(encoding='utf-8-sig').splitlines() if line.strip()]
++        print(json.dumps(summarize(rows),ensure_ascii=False,indent=2))
++    except (ValueError, OSError) as exc:
++        parser.error(str(exc))
+diff --git a/subjects/408-teacher-SKILL.md b/subjects/408-teacher-SKILL.md
+index 84650bc..c03522f 100644
+--- a/subjects/408-teacher-SKILL.md
++++ b/subjects/408-teacher-SKILL.md
+@@ -1,13 +1,15 @@
+ ---
+ subject: 408 计算机学科专业基础
+ type: knowledge
+-version: 5.0.0
++version: 5.1.0
+ ---
+ 
+ # 408 专项教学
+ 
+ ## 执行微流程
+ 
++调度课可参考 `examples/subjects/scheduling`。先分清就绪、首次响应、总等待和周转，再谈算法。SJF 的最优性要写清前提，给出护航效应与 SRTF 的对照。RR 说明同刻到达的约定和队空时仍可选原任务。画时间轴时各段按时长成比例。
++
+ 1. **固定口径**　确认科目、教材版本、章节与目标。先读本课所需的页码和例题。标清题目模型和实现差异，记录是自拟、改编还是可定位到年份题号的原题。
+ 2. **先预测**　用一处条件变化检测先修。操作系统辨认执行主体与返回点，组成原理查看数据路径与位宽，数据结构检查不变量与边界，网络沿报文和时序判断。未作答就从最小例子开始。
+ 3. **推演**　把每一个关键转移写清楚。先写输入与约束，再写哪一部分在什么时候检查什么，最后用结果回查。图示和步骤共享同一题设。
+diff --git a/tests/answers_v2.cjs b/tests/answers_v2.cjs
+index 4eafb07..8638bdd 100644
+--- a/tests/answers_v2.cjs
++++ b/tests/answers_v2.cjs
+@@ -48,7 +48,8 @@ function setup({disabled=false,protocol='http:',store=new Map(),transport}={}){
+   await ui['.quiz-submit'].onclick();
+   assert.deepEqual(sent[0],sent[1]);assert.equal(sent[0].answers[0].solution_seen_before_submit,false);
+   assert.equal(sent[0].answers[1].hint_used_before_submit,true);
+-  assert.match(ui['.quiz-status'].textContent,/回执/);
++  assert.match(ui['.quiz-status'].textContent,/已交卷/);
++  assert(!ui['.quiz-status'].textContent.includes(sent[0].submission_id));
+   ui['.retry'].onclick();parts[1].field.value='修改';
+   await ui['.quiz-copy'].onclick();
+   const modified=JSON.parse(ui['.quiz-submission'].value);
+diff --git a/tests/benchmark.py b/tests/benchmark.py
+index 9baf553..7709181 100644
+--- a/tests/benchmark.py
++++ b/tests/benchmark.py
+@@ -20,4 +20,4 @@ with tempfile.TemporaryDirectory() as work:
+         data,ms=run('publish','--mode','offline','--file',src/'unit-01-01.md','--copy-source')
+         assert data['cached']==bool(i)
+         times.append(ms)
+-    print(json.dumps(dict(init_ms=init,cold_ms=times[0],warm_ms=times[1:],internal_retries=0)))
++    print(json.dumps(dict(init_ms=init,cold_ms=times[0],warm_ms=times[1:],internal_retries=None)))
+diff --git a/tests/browser_check.py b/tests/browser_check.py
+index 9ea39c6..057cde3 100644
+--- a/tests/browser_check.py
++++ b/tests/browser_check.py
+@@ -15,7 +15,11 @@ def check():
+     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
+         root=Path(tmp).resolve()
+         demo.build(root)
++        demo.build(root, subject='scheduling')
++        demo.build(root, subject='math')
+         course=state_store.Course(root,'操作系统')
++        for k in ('scheduling','math'):
++            shutil.copy2(root/'讲义'/demo.SAMPLES[k]/'lesson.html',course.public/(k+'.html'))
+         shutil.copy2(ROOT/'tests'/'browser_matrix.html',course.public/'matrix.html')
+         handler=type('Fixture',(course_server.CourseHandler,),dict(course=course.name,answer_dir=course.public/'answers'))
+         with course_server.ThreadingHTTPServer(('127.0.0.1',0),handler) as server:
+@@ -45,6 +49,22 @@ def check():
+             page.screenshot(path='browser-quiz.png')
+             page.goto(base+'practice-control.html')
+             page.screenshot(path='browser-practice.png')
++            for width in (360,390,768,1024,1440):
++                page.set_viewport_size(dict(width=width,height=840))
++                for sample, step in [('math',2),('scheduling',5)]:
++                    page.goto(base+sample+'.html')
++                    page.locator(f'.deck-toc a[data-step="{step}"]').click()
++                    widget = page.locator('.deck-step.active .experiment')
++                    control = widget.locator('input')
++                    control.press('ArrowRight')
++                    assert control.input_value() == '1'
++                    assert widget.locator('.case-panel:visible').count()==1
++                    assert page.evaluate('document.documentElement.scrollWidth') <= width+1
++                    if sample=='scheduling':
++                        bands=widget.locator('.case-panel:visible .band')
++                        assert bands.count()==5
++                        assert abs(bands.nth(0).bounding_box()['width']/bands.nth(3).bounding_box()['width']-2)<.02
++            assert not errors,errors
+             browser.close()
+             server.shutdown()
+ 
+diff --git a/tests/course_cycle.py b/tests/course_cycle.py
+index 705eb58..9cb518b 100644
+--- a/tests/course_cycle.py
++++ b/tests/course_cycle.py
+@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory() as tmp:
+     def post(path,body):
+         req=net.Request(base+path,data=json.dumps(body).encode(),headers={'Content-Type':'application/json','Origin':base[:-1]})
+         with net.urlopen(req,timeout=5) as res:return json.load(res)
+-    result=sp.check_output([sys.executable,str(root/'scripts'/'demo.py')],cwd=w,encoding='utf-8')
++    result=sp.check_output([sys.executable,str(root/'scripts'/'demo.py'),'--subject','408'],cwd=w,encoding='utf-8')
+     base=result.split('本机地址 ')[1].strip()
+     def fetch(s):
+         with net.urlopen(base+s,timeout=5) as response:
+diff --git a/tests/experiment.cjs b/tests/experiment.cjs
+new file mode 100644
+index 0000000..22fce4e
+--- /dev/null
++++ b/tests/experiment.cjs
+@@ -0,0 +1,21 @@
++const assert = require('node:assert/strict');
++const fs = require('node:fs'), vm = require('node:vm'), path = require('node:path');
++const program = fs.readFileSync(path.join(__dirname,'../scripts/ui/experiment.js'),'utf8');
++function lab(n) {
++  const panels = Array.from({length:n}, (_,i) => ({dataset:{label:'情境'+i}}));
++  const map = Object.fromEntries(['input','.case-prev','.case-next','.case-tools'].map(name =>
++    [name,{hidden:true,addEventListener(key,fn){this[key]=fn;},setAttribute(key,v){this[key]=v;}}]));
++  return {map,panels,querySelector:k=>map[k],querySelectorAll:k=>k==='.case-panel'?panels:[]};
++}
++const a=lab(6), b=lab(2);
++vm.runInNewContext(program,{document:{querySelectorAll:s=>s==='.experiment'?[a,b]:[]}});
++assert.equal(a.map['.case-tools'].hidden,false);
++assert.equal(a.map['.case-prev'].disabled,true);
++a.map['.case-next'].click();
++assert.equal(a.map.input['aria-valuetext'],'情境1');
++assert.equal(b.panels[0].hidden,false);
++a.map.input.value='5'; a.map.input.input();
++assert.equal(a.panels.filter(p=>!p.hidden).length,1);
++assert.equal(a.panels[5].hidden,false); assert(a.map['.case-next'].disabled);
++a.map['.case-prev'].click(); assert.equal(a.map.input.value,'4');
++console.log('PASS  slider, keyboard input event, navigation, aria labels and isolated experiments');
+diff --git a/tests/test_teacher_51.py b/tests/test_teacher_51.py
+new file mode 100644
+index 0000000..f324db1
+--- /dev/null
++++ b/tests/test_teacher_51.py
+@@ -0,0 +1,191 @@
++"""5.1 contracts across subjects and prior sheet revisions."""
++import json
++import re
++import tempfile
++import unittest
++from collections import deque
++from pathlib import Path
++from unittest.mock import patch
++from scripts import assessment, check_lesson, classroom, demo, lesson_html, teacher, teaching, state_store as store, usage_report, evaluate_course
++
++
++def call(*params):
++    return teacher.execute(teacher.parser().parse_args(list(map(str,params))))
++
++
++class TeachingTests(unittest.TestCase):
++    def test_fallback_explicit_exam_and_profile(self):
++        general=call('plan','--subject','未分类的专业')['teaching']
++        self.assertEqual(general['task'],'general')
++        self.assertFalse(general['exam'])
++        self.assertEqual(call('plan','--subject','历史')['teaching']['task'],'evidence')
++        self.assertEqual(call('plan','--subject','英语','--task','create','--exam')['teaching']['task'],'create')
++        self.assertTrue(call('plan','--subject','英语','--exam')['teaching']['exam'])
++        self.assertNotIn('408',json.dumps(general,ensure_ascii=False))
++
++    def test_course_unit_and_local_override(self):
++        with tempfile.TemporaryDirectory() as t:
++            root=Path(t)
++            params=['--course','读写','--workspace-root',t]
++            route=root/'course.json'
++            route.write_text(json.dumps(dict(teaching=dict(subject='语文',exam=True),
++                units=[dict(id='U1'),dict(id='U2',teaching=dict(task='create'))])))
++            self.assertEqual(call('init',*params,'--route',route)['teaching']['task'],'evidence')
++            self.assertEqual(call('prepare',*params,'--unit','U1')['teaching']['task'],'evidence')
++            self.assertEqual(call('prepare',*params,'--unit','U2')['teaching']['task'],'create')
++            tmp=call('prepare',*params,'--unit','U2','--task','recall','--level','advanced','--no-exam')['teaching']
++            self.assertEqual((tmp['task'],tmp['level'],tmp['exam']),('recall','advanced',False))
++            original=call('prepare',*params,'--unit','U2')['teaching']
++            self.assertTrue(original['exam'])
++            self.assertEqual(original['task'],'create')
++
++    def test_bad_unit_config_no_state_written(self):
++        with tempfile.TemporaryDirectory() as t:
++            route=Path(t)/'route.json'
++            route.write_text('{"units":[{"teaching":{"task":"typo"}}]}')
++            with self.assertRaises(ValueError):
++                call('init','--course','X','--workspace-root',t,'--route',route)
++            self.assertFalse(store.Course(t,'X').state.exists())
++
++    def test_free_course_and_publish_single_render(self):
++        with tempfile.TemporaryDirectory() as t:
++            params=['--course',demo.SAMPLES['math'],'--workspace-root',t]
++            call('init',*params,'--task','reason','--level','beginner')
++            original=lesson_html.MarkdownRenderer.render
++            seen=[]
++            def count(*args,**kw):
++                seen.append(1)
++                return original(*args,**kw)
++            with patch.object(lesson_html.MarkdownRenderer,'render',count):
++                report=call('publish',*params,'--mode','offline','--file',demo.BASE/'subjects/math/lesson.md')
++            self.assertEqual(len(seen),1)
++            self.assertEqual(report['guide']['questions'],2)
++            self.assertIsNone(report['guide']['verified_link'])
++            self.assertIn('导出',report['guide']['submit'])
++            self.assertIn('围栏',report['guide']['first_step'])
++            self.assertEqual(call('prepare',*params)['teaching']['level'],'beginner')
++
++    def test_short_table_and_escaped_pipe(self):
++        renderer=lesson_html.MarkdownRenderer()
++        text,_=renderer.render("A\\|B | C\n:-|--:\n1|2")
++        self.assertIn('text-align:right',text)
++        self.assertIn('A|B',text)
++        self.assertNotIn('<table>',renderer.render("```text\nA|B\n-|-\n1|2\n```")[0])
++        errors,_=check_lesson.check("a|b|c\n-|-\n1|2")
++        self.assertTrue(any('列数' in e for e in errors))
++
++    def test_experiment_and_gantt(self):
++        cases=[dict(label=s,result='<b>',why='x',grid=[1,2]) for s in ('a','b')]
++        page=classroom.render_block('experiment',json.dumps(dict(title='<script>',cases=cases)))
++        self.assertNotIn('<script>',page)
++        self.assertIn('&lt;b&gt;',page)
++        self.assertIn('type="range"',page)
++        bad=[dict(title='t',segments=[dict(label='a',duration=n)]) for n in (True,-2,0,1.2)]
++        for spec in bad:
++            with self.assertRaises(ValueError):
++                classroom.render_block('gantt',json.dumps(spec))
++        for obj in ([cases[0]]*2,[cases[0],dict(cases[1],grid=[2,999])]):
++            with self.assertRaises(ValueError):
++                classroom.render_block('experiment',json.dumps(dict(title='t',cases=obj)))
++        bars=classroom.render_block('gantt',json.dumps(dict(title='t',start=5,segments=[
++            dict(label='X',duration=6),dict(label='Y',duration=2),dict(label='Z',duration=1)])))
++        self.assertIn('6fr 2fr 1fr',bars)
++        self.assertIn('13–14',bars)
++
++    def test_rr_proportions_and_wait_for_all_six_quanta(self):
++        source=(demo.BASE/'subjects/scheduling/lesson.md').read_text(encoding='utf-8')
++        cases=json.loads(re.findall(r'```experiment\n(.*?)\n```',source,re.S)[-1])['cases']
++        self.assertEqual(len(cases),6)
++        for quantum,case in enumerate(cases,1):
++            ready=deque('A')
++            jobs={'A':6,'B':2,'C':1}
++            clock=0
++            end={}
++            for seg in case['segments']:
++                k=ready.popleft()
++                length=min(quantum,jobs[k])
++                self.assertEqual((seg['label'],seg['duration']),(k,length))
++                for name,at in [('B',1),('C',3)]:
++                    if clock<at<=clock+length:
++                        ready.append(name)
++                clock+=length
++                jobs[k]-=length
++                if jobs[k]:
++                    ready.append(k)
++                else:
++                    end[k]=clock
++            self.assertFalse(ready)
++            self.assertEqual(clock,9)
++            a,b,c=end['A']-6,end['B']-3,end['C']-4
++            self.assertIn(f'{a}、{b}、{c}。平均等待 {a+b+c}/3',case['result'])
++
++    def test_all_sample_pairs(self):
++        checked=set()
++        with tempfile.TemporaryDirectory() as t:
++            for name,course in demo.SAMPLES.items():
++                if name=='408':
++                    continue
++                with self.subTest(name=name):
++                    for path in (demo.BASE/'subjects'/name).glob('*.md'):
++                        self.assertEqual(check_lesson.check(path.read_text(encoding='utf-8')),([],[]))
++                    self.assertEqual(demo.build(t,subject=name)['href'],'lesson.html')
++                    params=['--course',course,'--workspace-root',t]
++                    checked.add(call('prepare',*params)['teaching']['task'])
++                    c=store.Course(t,course)
++                    for sheet_id in ('lesson','transfer'):
++                        sheet=store.read(c.private/'sheets'/(sheet_id+'@1.json'))
++                        data={k:sheet[k] for k in assessment.BINDINGS}
++                        data.update(schema=assessment.ANSWERS,submission_id='trial-'+sheet_id,answers=[
++                            dict(question_id=p['question_id'],part_id=p['part_id'],attempt=1,value=p['answer'],
++                                 **dict.fromkeys(assessment.FLAGS,False)) for p in sheet['parts']])
++                        f=Path(t)/'payload.json'
++                        f.write_text(store.dumps(data),encoding='utf-8')
++                        call('submit',*params,'--file',f)
++                        marks={p['id']:dict(result='pass',reason='模拟通过') for p in sheet['parts']}
++                        f.write_text(store.dumps(dict(marks=marks,transfer_checked=True)),encoding='utf-8')
++                        report=call('grade',*params,'--file',f,'--submission-id',data['submission_id'],
++                                    '--expected-revision',c.get()['revision'])
++                        if sheet_id=='lesson':
++                            self.assertEqual(report['next']['href'],'transfer.html')
++                            self.assertFalse(report['completed'])
++                        else:
++                            self.assertIn('U1',report['completed'])
++        self.assertEqual(checked,set(teaching.PROFILES)-{'general'})
++
++    def test_cli_legacy_state_keeps_sheet(self):
++        with tempfile.TemporaryDirectory() as t:
++            demo.build(t,subject='math')
++            c=store.Course(t,demo.SAMPLES['math'])
++            state=c.get()
++            state['meta']['version']=state['mastery']['version']='5.0.0'
++            del state['route']['teaching']
++            c.state.write_text(store.dumps(state),encoding='utf-8')
++            before=c.state.read_bytes()
++            params=['--course',c.name,'--workspace-root',t]
++            self.assertFalse(call('migrate',*params,'--dry-run')['applied'])
++            self.assertEqual(call('prepare',*params)['teaching']['task'],'general')
++            self.assertEqual(before,c.state.read_bytes())
++            call('sync',*params)
++            self.assertEqual(store.read(c.state)['meta']['version'],'5.1.0')
++            self.assertEqual(c.get()['sheets'],state['sheets'])
++
++    def test_stage_metrics_and_missing(self):
++        rows=[dict(event_id='a',stage='publish',model_calls=2,cost=0.05,currency='unit'),
++              dict(event_id='b',stage='grade',model_calls=1)]
++        report=usage_report.summarize(rows)
++        self.assertEqual(report['totals']['model_calls'],3)
++        self.assertIsNone(report['totals']['cost'])
++        self.assertIsNone(report['totals']['total_tokens'])
++        self.assertEqual(report['stages']['publish']['cost'],0.05)
++        for invalid in [rows[0],dict(rows[1],cost=5,currency='other'),dict(rows[1],model_calls=True),
++                        dict(rows[1],answer='unexpected')]:
++            with self.assertRaises(ValueError):
++                usage_report.summarize([rows[0],invalid])
++        event=dict(rows[1],uncached_input_tokens=42,cache_read_tokens=40,output_tokens=3,cache_write_tokens=10)
++        self.assertEqual(usage_report.summarize([event])['totals']['total_tokens'],85)
++
++    def test_followup_groups_keep_unknown(self):
++        row=dict(case='text',variant='A',start='unknown',temperature='warm',day_7='assisted')
++        result=evaluate_course.summarize([row])[0]
++        self.assertEqual(result['day_7']['valid'],0)
++        self.assertEqual(result['reteach_transfer']['unknown'],1)
+diff --git a/tests/test_teacher_v5.py b/tests/test_teacher_v5.py
+index 62efc9d..617efa6 100644
+--- a/tests/test_teacher_v5.py
++++ b/tests/test_teacher_v5.py
+@@ -72,6 +72,43 @@ class Session(unittest.TestCase):
+         for p,raw in before.items():
+             self.assertEqual(raw,p.read_bytes())
+ 
++    def test_51_missing_regrade_and_archived_sheet(self):
++        self.publish()
++        data=self.payload()
++        data['answers'][2]['value']=''
++        sid=data['submission_id']
++        ev.receive(self.c,data)
++        def lookup():
++            return self.cli('answers','--submission-id',sid)['pending'][0]
++        self.assertEqual(lookup()['parts'][2]['status'],'missing')
++        self.assertEqual(lookup()['parts'][1]['grading_status'],'pending')
++        first=self.grade(data,'partial')
++        got=lookup()
++        self.assertEqual(got['graded'],first['grade_id'])
++        self.assertEqual(got['parts'][1]['result'],'partial')
++        self.assertEqual(got['parts'][2]['result'],'missing')
++        self.assertEqual(got['parts'][2]['submission_status'],'missing')
++        self.assertTrue(all(p['status']==p['grading_status']=='graded' for p in got['parts']))
++        second=self.grade(data,'fail',replaces=first['grade_id'],reason='复核判据')
++        self.assertEqual(lookup()['graded'],second['grade_id'])
++        self.assertEqual(lookup()['parts'][1]['result'],'fail')
++        self.assertIn('需纠正',ev.feedback(self.c,data)['feedback'])
++        source=self.root/'revision.md'
++        source.write_text((EX/(LESSON+'.md')).read_text(encoding='utf-8')+'\n',encoding='utf-8')
++        self.publish(source)
++        self.assertTrue(lookup()['archived'])
++        self.assertEqual(lookup()['parts'][1]['result'],'fail')
++        self.assertEqual(self.cli('answers')['pending'],[])
++
++    def test_51_teacher_observations_cannot_promote(self):
++        self.publish()
++        data=self.payload()
++        ev.receive(self.c,data)
++        for flag in ('unknown','assisted'):
++            marks={p['id']:dict(result='pass',reason='另有帮助或表现无法观察',evidence=flag) for p in self.sheet()['parts']}
++            event,_=ev.grade(self.c,self.c.get(),data['submission_id'],marks,self.c.get()['revision'])
++            self.assertTrue(all(not p['independent'] for p in event['results'].values()))
++
+     def test_R01_init_is_idempotent(self):
+         self.publish()
+         a=self.cli('prepare','--unit','1')
+@@ -309,7 +346,9 @@ class Session(unittest.TestCase):
+         self.assertEqual(post('answers',data)['submission_id'],data['submission_id'])
+         self.assertEqual(post('results',data)['status'],'pending')
+         self.grade(data)
+-        self.assertIn('Q2/why',post('results',data)['feedback'])
++        feedback=post('results',data)['feedback']
++        self.assertIn('第 2 题 · 第 2 问',feedback)
++        self.assertNotIn('Q2/why',feedback)
+         for path in ['answers/','answers/latest.json','api/answers/latest','%2e%2e/teachers/','example.md']:
+             with self.assertRaises(HTTPError):
+                 urlopen(base+path,timeout=3)
+diff --git "a/\350\257\225\347\224\250\350\257\264\346\230\216.md" "b/\350\257\225\347\224\250\350\257\264\346\230\216.md"
+index 80f57ff..fa869e3 100644
+--- "a/\350\257\225\347\224\250\350\257\264\346\230\216.md"
++++ "b/\350\257\225\347\224\250\350\257\264\346\230\216.md"
+@@ -1,3 +1,7 @@
++# v5.1.0 试用入口
++
++请先看 [README](README.md) 和 [使用手册](docs/使用手册.md)。交付压缩包中的 `离线试课/index.html` 汇集了新样课。以下为历史预览版记录，仅供回看。
++
+ # 讲课质量优先试用版
+ 
+ 以 v4.3.3 为基线，保留原版本号、命令与存储结构。压缩包是可单独运行的项目副本，未带 Git 历史或个人学情。先用新课程或副本试跑，避免改写在用的课件和进度。无需接入新的模型服务。

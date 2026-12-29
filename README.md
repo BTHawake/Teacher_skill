@@ -1,8 +1,8 @@
-# Teacher Skill 5.1.0
+# Teacher Skill 5.2.0
 
 你可以让老师教数学、读材料、练表达或改作品。先选学习者要完成的任务，再决定怎样示范和评价。课件是可交互的单文件 HTML，答疑与判读留在对话中。Python 3.9+ 标准库负责发布、交卷、记录与下一步，宿主模型或老师负责内容和开放题评价。
 
-[使用手册](docs/使用手册.md) · [至 v5.2.0 的开发基线](docs/Teacher_skill-v5.2.0-开发基线.md) · [验收记录](docs/验收记录-v5.1.0.md) · [变更](CHANGELOG.md) · [English](README_EN.md)
+[使用手册](docs/使用手册.md) · [至 v5.2.0 的开发基线](docs/Teacher_skill-v5.2.0-开发基线.md) · [验收记录](docs/验收记录-v5.2.0.md) · [变更](CHANGELOG.md) · [English](README_EN.md)
 
 ## 先试一课
 

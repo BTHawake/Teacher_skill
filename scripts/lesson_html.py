@@ -2501,6 +2501,33 @@ def render_index_page(
 
     if managed:
         action_html = curriculum.action_box(curriculum.decision(state))
+    plan_html = ""
+    if managed:
+        route_units = curriculum.route_units(state.get('route', {}))
+        completed_units = curriculum.completed(state)
+        decision_now = curriculum.decision(state)
+        current_uid = decision_now.get('unit_id')
+        plan_rows = []
+        for uid, unit in route_units.items():
+            status = ('已完成' if uid in completed_units else
+                      '已跳过' if uid in state.get('skipped', []) else
+                      '正在学习' if uid == current_uid else '待学')
+            goal = unit.get('goal') or unit.get('title') or uid
+            plan_rows.append(
+                '<li class="plan-item"><span class="plan-unit">%s</span>'
+                '<span class="plan-copy"><strong>%s</strong><small>%s</small></span>'
+                '<span class="plan-status">%s</span></li>' %
+                (html.escape(uid), html.escape(str(unit.get('title') or uid)),
+                 html.escape(str(goal)), html.escape(status)))
+        if plan_rows:
+            plan_html = (
+                '<section class="plan-panel"><div class="plan-heading"><div>'
+                '<p class="eyebrow">LEARNING PLAN · AI 可动态调整</p><h2>目前的学习计划</h2>'
+                '<p class="plan-reason">%s</p></div><span class="plan-revision">计划 v%s</span></div>'
+                '<ol class="plan-list">%s</ol><p class="plan-foot">计划调整会保留单元标识、成绩与历史记录；'
+                '如需调整，让 AI 读取当前计划后提交新修订。</p></section>' %
+                (html.escape(str(state.get('plan_change_reason') or '按既定学习路线推进；AI 会依据答题证据调整后续顺序。')),
+                 html.escape(str(state.get('plan_revision', 1))), ''.join(plan_rows)))
     rows: List[str] = []
     for entry in entries:
         status = entry.get("final_status") or ""
@@ -2596,6 +2623,7 @@ def render_index_page(
     <p id="recent" data-id="__CID__">最近位置 · 暂无本机阅读记录</p>
   </header>
   __ACTION__HTML__
+  __PLAN__HTML__
   <section class="stats" aria-label="学习统计">
     <div class="stat"><strong>__TOTAL__</strong><span>已生成单元</span></div>
     <div class="stat"><strong>__DONE__</strong><span>已完成</span></div>
@@ -2639,6 +2667,7 @@ def render_index_page(
         "__DUE__HTML__": due_html,
         "__WEAK__HTML__": weak_html,
         "__ACTION__HTML__": action_html,
+        "__PLAN__HTML__": plan_html,
         "__LIST__": list_html,
         "__DIR__": html.escape(course_dir_name or course),
         "__JS__": INDEX_JS + VIVID_JS + """

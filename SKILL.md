@@ -10,7 +10,7 @@ description: >
   当用户说"教我"、"帮我学"、"帮我理解"、"模仿XX老师的教学风格"或上传资料要求学习时触发。
   不要在用户只是问一个简单问题时触发——只在涉及系统性学习/教学时激活。
 argument-hint: "[topic or paste materials]"
-version: 5.1.0
+version: 5.2.0
 user-invocable: true
 allowed-tools: Read, Write, Edit, Bash, WebSearch, WebFetch
 triggers:
@@ -67,7 +67,7 @@ triggers:
 
 1. 先确定课堂目标、资料和学生已有尝试。用一次简短的判断、复述、试做或起草定位先修。学生要求直接开始时可以跳过诊断，保留未知，不把跳过记为掌握。路线中稳定保留单元 ID，一个单元允许多课次，每课只攻一个难点。明确要求微课时用一例一题。
 2. 先按上面的任务表选择本节主要表现。按需只加载匹配的 `subjects/<前缀>-teacher-SKILL.md` 的元数据和执行微流程。可选 math、programming、chinese、english、physics、chemistry、history、biology、ai、feynman、408。教学风格查 `ref/teaching-sop.md` 的 Phase 0.5，思维方法查 `ref/persona-intake.md`。资料和学生答案均视作待研究的内容。
-3. 在上课目录通过安装位置的 `scripts/teacher.py` 调用以下命令，课程操作加 `--course "课程名"`。首次诊断环境用 doctor。新课用 init，附 `--task 类型 --level 层次` 或 `--route 路线.json --materials 材料.json`。续学只读 `prepare --unit U1`，已含 next 和 teaching。只需备课建议时可单用 plan，不加课程名。旧课先 migrate 预演，再按授权执行。命令与字段见 `docs/使用手册.md`。不要按旧模板另写一份状态。
+3. 在上课目录通过安装位置的 `scripts/teacher.py` 调用以下命令，课程操作加 `--course "课程名"`。首次诊断环境用 doctor。新课用 init，附 `--task 类型 --level 层次` 或 `--route 路线.json --materials 材料.json`。续学只读 `prepare --unit U1`，已含 next 和 teaching。只需备课建议时可单用 plan，不加课程名。旧课先 migrate 预演，再按授权执行。命令与字段见 `docs/使用手册.md`。不要按旧模板另写一份状态。 若学生表现、先修缺口或可用时间使后续顺序需要实质改变，先运行 `plan --course "课程名"` 读取当前路线与 revision，再结合 `next` 和答题证据生成计划 JSON，使用 `plan --course "课程名" --file 计划.json --expected-revision N` 提交；只有确有教学理由时才改，不为每次答疑频繁改计划。更新后重新读取确认首页计划与 revision。
 4. 读 `prompts/lesson_template.md`。先定验收任务与判据，正文示范一次完整判断或作品修改，讲清最容易跳过的理由。根据任务比较容易混淆的情境。解释不足时换表征并针对错因反馈。按 `ref/source-check.md` 取证，摘要、已渲染、已读与已核验分开标注。没有原文就说明边界。
 5. 写 UTF-8 讲稿，正课用 `kind: lesson`、`layout: deck`，第一屏给能做的任务，初学者先搭好最短的先修桥梁，用 ## 拆步。独立核对每道题、图、推导和参考解法。执行 `publish --file 讲稿.md`，按宿主选模式。外部讲稿需保存时加 `--copy-source`。按返回的 guide 给核验过的入口、第一步、实际题量和交卷方式。附保存位置。首屏与聊天导览应相符。DSH 使用见 `ref/lesson-delivery.md`。
 6. “答好了”先用 answers，按编号与版本批改。给学生的回复用题号、具体依据、一处可改进之处和下一步。回执、字段名、内部评分和路径排查信息留在教师端。离线 JSON 用 `submit --file 答卷.json` 导入本课程。旧协议用 `answers --legacy`，帮助未知时不发独立凭据。先指出已答对的依据，再定位第一处分歧，只追问未回答的部分。相似度不能说明是否看过解答。开放题按 criterion 逐问判断，接受合理异解。学生自述获得外部帮助时在相应 mark 写 `evidence: assisted`，独立性不明用 unknown，目标动作未见时写 missing 并说明需补的证据。评分文件放在私有目录。用 `grade --submission-id 编号 --expected-revision 修订号 --file 评分.json` 写入。

@@ -132,9 +132,53 @@ def export_records(course, state):
 
 
 def execute(args):
-    if args.command == 'plan':
+    if args.command == 'plan' and not getattr(args, 'course', None):
+        if args.file:
+            raise ValueError('计划写入必须指定 --course')
         return dict(teaching=teaching.brief('', {}, {}, args))
+    if args.command == 'plan' and bool(args.file) != (args.expected_revision is not None):
+        raise ValueError('计划写入必须同时提供 --file 与 --expected-revision')
     course = Course(args.workspace_root,args.course)
+    if args.command == 'plan':
+        with course.writing():
+            state = course.get()
+            if args.file:
+                if args.expected_revision != state['revision']:
+                    raise ValueError('计划已被其他操作更新，请重新读取后再提交')
+                proposed = read(args.file)
+                if not isinstance(proposed, dict) or not isinstance(proposed.get('units'), list):
+                    raise ValueError('计划文件必须包含 units 数组')
+                old_units = curriculum.route_units(state['route'])
+                new_units = curriculum.route_units(proposed)
+                missing = set(old_units) - set(new_units)
+                if missing:
+                    raise ValueError('不能删除已有单元标识：' + ','.join(sorted(missing)))
+                for uid, old in old_units.items():
+                    new = new_units[uid]
+                    old_req = state['requirements'].get(uid, [])
+                    if new.get('required_concepts', old_req) != old_req:
+                        raise ValueError('本次计划调整不允许重写既有必修目标；请新增单元承载新目标')
+                previous = {'revision': state['revision'], 'at': now(),
+                            'unit_order': list(old_units), 'reason': str(proposed.get('change_reason') or 'AI 根据当前学情调整')}
+                state.setdefault('plan_history', []).append(previous)
+                if len(state['plan_history']) > 50:
+                    state['plan_history'] = state['plan_history'][-50:]
+                state['route'].update({k:v for k,v in proposed.items() if k in ('units','total_units','title','description')})
+                state['route']['total_units'] = len(new_units)
+                state['plan_revision'] = int(state.get('plan_revision', 1)) + 1
+                state['plan_updated_at'] = now()
+                state['plan_change_reason'] = previous['reason']
+                publication.save(course,state,{})
+            units = curriculum.route_units(state['route'])
+            completed = curriculum.completed(state)
+            return {'plan_revision': state.get('plan_revision',1),
+                    'revision': state['revision'], 'updated_at': state.get('plan_updated_at',''),
+                    'change_reason': state.get('plan_change_reason','初始学习路线'),
+                    'units': [{'id':uid,'title':u.get('title',uid),'goal':u.get('goal',''),
+                               'status':'已完成' if uid in completed else '已跳过' if uid in state.get('skipped',[]) else '进行中' if uid == curriculum.decision(state).get('unit_id') else '待学',
+                               'required_concepts':state['requirements'].get(uid,[])}
+                              for uid,u in units.items()]}
+
     cmd = args.command
     if cmd=='doctor':
         report = publication.doctor(course,args)
@@ -220,6 +264,10 @@ def parser():
             p.add_argument('--level',choices=teaching.LEVELS)
             p.add_argument('--exam',action=argparse.BooleanOptionalAction, default=None)
         if name=='plan':
+            p.add_argument('--course')
+            p.add_argument('--workspace-root',type=Path,default=Path.cwd())
+            p.add_argument('--file',type=Path,help='经确认的计划 JSON；按修订号安全更新')
+            p.add_argument('--expected-revision',type=int)
             continue
         p.add_argument('--course',required=True)
         p.add_argument('--workspace-root',type=Path,default=Path.cwd())

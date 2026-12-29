@@ -1,0 +1,29 @@
+{
+  "change_reason": "根据最近一次独立作答结果，先补足先修概念，再进行迁移验证。",
+  "units": [
+    {
+      "id": "U1",
+      "title": "核心概念补强",
+      "goal": "能用自己的话解释核心概念",
+      "required_concepts": [
+        "concept-a"
+      ]
+    },
+    {
+      "id": "U2",
+      "title": "独立应用",
+      "goal": "在新情境中独立完成任务",
+      "required_concepts": [
+        "concept-b"
+      ]
+    },
+    {
+      "id": "U3",
+      "title": "迁移验证",
+      "goal": "处理改变条件后的陌生任务",
+      "required_concepts": [
+        "concept-c"
+      ]
+    }
+  ]
+}
