@@ -15,13 +15,32 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shlex
 import socket
 import sys
 from pathlib import Path
 from typing import Any, Dict, List
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urljoin, urlparse
-from urllib.request import Request, urlopen
+from urllib.request import Request, urlopen, HTTPRedirectHandler, build_opener
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def authorized_get(url, token, timeout=3):
+    return build_opener(NoRedirect()).open(
+        Request(url, headers={"Authorization": "Bearer " + token}), timeout=timeout)
+
+
+if __package__:
+    from . import dsh_register
+    from .course_paths import DEFAULT_OUTPUT_DIR, course_key, safe_component
+else:
+    import dsh_register
+    from course_paths import DEFAULT_OUTPUT_DIR, course_key, safe_component
 
 PLUGIN_NAME = "dsh-teacher-skill"
 DEFAULT_DSH_URLS = ("http://127.0.0.1:3080",)
@@ -29,22 +48,28 @@ DEFAULT_SERVER_URLS = ("http://127.0.0.1:8765",)
 INSTALL_REPO = "git@github.com:BTHawake/dsh-Teacher-skill.git"
 
 
-def _json_get(url: str, timeout: float = 1.0) -> Dict[str, Any] | None:
+def _json_get(url, timeout=1.0, token=""):
     try:
         request = Request(url, headers={"accept": "application/json"})
-        with urlopen(request, timeout=timeout) as response:
-            if response.status != 200:
-                return None
-            data = json.loads(response.read().decode("utf-8"))
-            return data if isinstance(data, dict) else None
-    except (URLError, OSError, ValueError, UnicodeError):
+        with (authorized_get(url, token, timeout) if token else urlopen(request, timeout=timeout)) as response:
+            raw = response.read(131072)
+            if b"<html" in raw.lower() or b"<!doctype html" in raw.lower():
+                return {"_status":"login-or-html"}
+            data = json.loads(raw.decode("utf-8"))
+            return data if isinstance(data, dict) else {"_status":"invalid-health"}
+    except HTTPError as exc:
+        return {"_status": {401:"auth-required", 403:"forbidden", 404:"route-unknown",
+                            302:"login-or-html"}.get(exc.code, "http-"+str(exc.code))}
+    except (ValueError, UnicodeError):
+        return {"_status":"invalid-health"}
+    except (URLError, OSError):
         return None
 
 
 def _candidate_dsh_urls(explicit: str = "") -> List[str]:
     urls: List[str] = []
     if explicit:
-        urls.append(explicit)
+        return [explicit.rstrip("/")]
     for key in ("DSH_WEB_PUBLIC_URL", "DSH_WEB_URL", "DSH_WEB_GUI_URL", "DSH_URL"):
         value = os.environ.get(key)
         if value:
@@ -140,11 +165,22 @@ def _install_info() -> Dict[str, Any]:
     }
 
 
-def _server_result(course: str, workspace: str, server_url: str, encoded_course: str, public_base: str) -> Dict[str, Any]:
-    link = "/%s/index.html" % encoded_course
+def _command(script: str, *args: str) -> str:
+    """Use the installed script while keeping data paths anchored to the course workspace."""
+    parts = ["python", str(Path(__file__).resolve().with_name(script)), *args]
+    if os.name == "nt":  # PowerShell
+        return " ".join(part if part.isascii() and part.replace("-", "").isalnum()
+                        else "'" + part.replace("'", "''") + "'" for part in parts)
+    return shlex.join(parts)
+
+
+def _server_result(course: str, workspace: str, server_url: str, course_dir: Path) -> Dict[str, Any]:
+    link = "/index.html"
+    expected = course_key(course_dir)
     for base in _candidate_server_urls(server_url):
         health = _json_get(urljoin(base + "/", "api/health"))
-        if health and health.get("ok"):
+        if (health and health.get("ok") and health.get("service") == "teacher.skill"
+                and health.get("course_key") == expected):
             result = {
                 "mode": "course-server",
                 "reason": "A teacher.skill course server is already running.",
@@ -159,14 +195,14 @@ def _server_result(course: str, workspace: str, server_url: str, encoded_course:
                 "temporary": False,
                 "recommended": "course-server",
             }
-            result.update(_link_meta(link, public_base))
+            result.update(_link_meta(link, ""))
             return result
 
     port = _free_port()
     base = "http://127.0.0.1:%d" % port
     result = {
         "mode": "course-server",
-        "reason": "No running course server found; start a local server on a free port.",
+        "reason": "No matching course server found; start a local server on a free port.",
         "server_url": base,
         "workspace": workspace,
         "course": course,
@@ -174,33 +210,53 @@ def _server_result(course: str, workspace: str, server_url: str, encoded_course:
         "link": link,
         "local_url": base + link,
         "suggested_port": port,
-        "start_command": (
-            'python scripts/course_server.py --course "%s" --port %d'
-            % (course, port)
-        ),
+        "start_command": _command("course_server.py", "--course", course,
+                                  "--output-dir", str(course_dir.parent), "--port", str(port)),
         "plugin": None,
-        "install_required": True,
+        "install_required": False,
         "temporary": False,
         "recommended": "course-server",
-        "install": _install_info(),
     }
-    result.update(_link_meta(link, public_base))
+    result.update(_link_meta(link, ""))
     return result
 
 
-def detect(course: str, workspace: str, dsh_url: str = "", server_url: str = "", public_base: str = "") -> Dict[str, Any]:
+def detect(course: str, workspace: str, dsh_url: str = "", server_url: str = "", public_base: str = "",
+           workspace_root: Path | None = None, token: str = "") -> Dict[str, Any]:
     workspace = _safe_name(workspace)
-    course = _safe_name(course)
-    public_base = _public_base(public_base)
+    course = safe_component(course)
+    root = (workspace_root or Path.cwd()).resolve()
+    course_dir = root / DEFAULT_OUTPUT_DIR / course
+    public_base = validate_url(public_base) if public_base else ""
     encoded_workspace = quote(workspace, safe="")
     encoded_course = quote(course, safe="")
     relative_link = "/teacher/%s/%s/index.html" % (encoded_workspace, encoded_course)
 
     dsh_bases = _candidate_dsh_urls(dsh_url)
     for base in dsh_bases:
-        health = _json_get(urljoin(base + "/", "teacher/api/health"))
+        validate_url(base)
+        probe_url = base + "/teacher/api/health"
+        health = _json_get(probe_url)
+        if health and health.get("_status") == "auth-required" and token and dsh_url:
+            health = _json_get(probe_url, token=token) or {"_status":"auth-required"}
+        if health and health.get("_status"):
+            why = health["_status"]
+            return {"mode":"dsh-"+why, "reason":why, "dsh_url":base,
+                    "workspace":workspace, "course":course, "install_required":False,
+                    "share_ready":False, "recommended":{
+                        "auth-required":"authenticate", "forbidden":"check-permission"
+                    }.get(why, "check-base-and-prefix")}
+        if health and health.get("plugin_absent") is True and health.get("service") == "dsh":
+            return {"mode":"dsh-plugin-missing","reason":"host confirms absence",
+                    "workspace":workspace,"course":course,"install_required":True,
+                    "share_ready":False,"recommended":"review-installation"}
         if health and health.get("plugin") == PLUGIN_NAME and health.get("ok"):
             workspaces = health.get("workspaces")
+            health = {k:health[k] for k in ("plugin","version","ok","configured","capabilities")
+                      if k in health}
+            health["prefix"] = "/teacher"
+            health["capabilities"] = [v for v in ("answers-v2","events","results","questions")
+                                      if v in (health.get("capabilities") or [])]
             needs_register = False
             if isinstance(workspaces, list) and workspace not in workspaces:
                 # Legacy installs may still use a single workspaceRoot and list no workspaces.
@@ -221,13 +277,12 @@ def detect(course: str, workspace: str, dsh_url: str = "", server_url: str = "",
                     "register_required": True,
                     "temporary": False,
                     "recommended": "register-workspace",
-                    "register_command": (
-                        'python scripts/dsh_register.py --workspace-root "$PWD" --workspace "%s"'
-                        % workspace
-                    ),
+                    "register_command": _command("dsh_register.py", "--workspace-root",
+                                                 str(root), "--workspace", workspace),
                     "chat_hint": "插件已安装，但当前 workspace 还没注册；先运行 dsh_register.py，再生成链接。",
                 }
                 result.update(_link_meta(relative_link, public_base))
+                result.update(share_link=None,share_ready=False)
                 return result
             result = {
                 "mode": "dsh-plugin",
@@ -247,50 +302,54 @@ def detect(course: str, workspace: str, dsh_url: str = "", server_url: str = "",
             result.update(_link_meta(relative_link, public_base))
             return result
 
-    server = _server_result(course, workspace, server_url, encoded_course, public_base)
-    dsh_base = next((base for base in dsh_bases if _http_ok(base + "/")), "")
-    if dsh_base:
-        result = {
-            "mode": "dsh-plugin-missing",
-            "reason": "DSH web is reachable, but the /teacher plugin is not mounted.",
-            "dsh_url": dsh_base,
-            "workspace": workspace,
-            "course": course,
-            "api_path": "/teacher/api/answers",
-            "link": relative_link,
-            "local_url": dsh_base + relative_link,
-            "plugin": None,
-            "install_required": True,
-            "temporary": True,
-            "recommended": "install-plugin",
-            "chat_hint": "检测到你在 DSH 上，但 /teacher 插件还没装。8765 只是临时回退，需要额外端口转发；装插件后链接直接跟着 DSH 域名走。要现在装吗？（安装需要重启一次 DSH）",
-            "install": _install_info(),
-            "fallback": {**server, "temporary": True},
-        }
-        result.update(_link_meta(relative_link, public_base))
-        return result
+    server = _server_result(course, workspace, server_url, course_dir)
+    if any(_http_ok(base+"/") for base in dsh_bases):
+        return dict(mode="dsh-unconfirmed", reason="检查登录及公共前缀", workspace=workspace,
+                    course=course, share_ready=False, install_required=False, fallback=server)
+    server.update(host_status="unreachable")
     return server
+
+
+def validate_url(url):
+    parsed = urlparse(url)
+    if (parsed.scheme not in ("http","https") or not parsed.hostname or parsed.username
+            or parsed.password or parsed.query or parsed.fragment or "@" in parsed.netloc):
+        raise ValueError("请提供不含凭据或查询参数的 HTTP(S) 根地址")
+    return url.rstrip("/")
 
 
 def main(argv: List[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Detect the best host for a teacher.skill course deck.")
     parser.add_argument("--course", required=True, help="课程名")
     parser.add_argument("--workspace", default="", help="工作区目录名（默认取 workspace-root 的目录名）")
-    parser.add_argument("--workspace-root", default="", help="课程工作区根目录（默认 pwd）；AI 自己判断")
+    parser.add_argument("--workspace-root", default="", help="课程工作区根目录（默认当前工作目录）")
     parser.add_argument("--dsh-url", default="", help="DSH Web 地址（默认探测 127.0.0.1:3080）")
     parser.add_argument("--server-url", default="", help="已有 course_server 地址")
     parser.add_argument("--public-base", default="", help="用户访问 DSH 的公网根地址，如 https://host/dsh；不填则 share_link 为空，需确认根路径")
     parser.add_argument("--json", action="store_true", help="输出 JSON")
     args = parser.parse_args(argv)
 
-    workspace_root = Path(args.workspace_root or Path.cwd()).expanduser()
+    workspace_root = Path(args.workspace_root or Path.cwd()).expanduser().resolve()
     if not workspace_root.exists() or not workspace_root.is_dir():
         result = {"ok": False, "mode": "invalid-workspace", "error": "workspace root 不存在：%s" % workspace_root}
         print(json.dumps(result, ensure_ascii=False, indent=2) if args.json else "ERROR: %s" % result["error"])
         return 2
     workspace = args.workspace or workspace_root.name
     public_base = args.public_base or os.environ.get("DSH_WEB_PUBLIC_URL") or os.environ.get("DSH_PUBLIC_URL") or ""
-    result = detect(args.course, workspace, args.dsh_url, args.server_url, public_base)
+    result = detect(args.course, workspace, args.dsh_url, args.server_url, public_base, workspace_root)
+    if result["mode"] in ("dsh-plugin", "dsh-plugin-register-required"):
+        try:
+            registry = dsh_register.load(dsh_register.registry_path())
+            registered = dsh_register.binding_matches(registry, result["workspace"], workspace_root)
+        except (OSError, ValueError) as exc:
+            failure = {"ok": False, "mode": "workspace-conflict", "error": str(exc),
+                       "workspace_root": str(workspace_root)}
+            print(json.dumps(failure, ensure_ascii=False) if args.json else "ERROR: %s" % exc)
+            return 2
+        result["local_binding_verified"] = registered
+        result.update(share_link=None,share_ready=False,share_hint="请以 teacher.py publish 的页面版本核验为准")
+    result["workspace_root"] = str(workspace_root)
+    result["course_dir"] = str(workspace_root / DEFAULT_OUTPUT_DIR / safe_component(args.course))
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     else:

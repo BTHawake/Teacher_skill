@@ -30,7 +30,10 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
-VERSION = "4.3.3"
+if __package__:
+    from .state_store import VERSION, default_state, load_state, normalize_state, save_state
+else:
+    from state_store import VERSION, default_state, load_state, normalize_state, save_state
 LEVEL_LABELS = {0: "未掌握", 1: "模糊", 2: "基本掌握", 3: "掌握"}
 REVIEW_INTERVALS = [1, 3, 7, 14, 30]
 
@@ -79,97 +82,6 @@ ERROR_SUGGESTIONS = {
 # ---------------------------------------------------------------------------
 
 
-def default_state(name: str = "default") -> Dict[str, Any]:
-    now = datetime.now().isoformat(timespec="seconds")
-    return {
-        "meta": {
-            "name": name,
-            "created_at": now,
-            "updated_at": now,
-            "version": VERSION,
-        },
-        "user": {
-            "level": None,
-            "familiar_fields": [],
-            "learning_goal": "",
-            "time_expectation": "",
-            "preference": "",
-        },
-        "route": {"subject": name, "material_type": "", "total_units": 0, "units": []},
-        "progress": {
-            "status": "new",
-            "current_unit_index": 0,
-            "completed_units": [],
-            "overall_percent": 0,
-        },
-        "verification": {"checkpoints": [], "final_result": None},
-        "review": {"last_check_at": None, "due_count": 0, "overdue": []},
-        "mastery": {
-            "version": VERSION,
-            "concepts": {},
-            "next_action": None,
-            "updated_at": now,
-        },
-    }
-
-
-def normalize_state(state: Dict[str, Any]) -> Dict[str, Any]:
-    """补齐旧版 state 缺失的字段；不删除任何已有数据。"""
-    if not isinstance(state, dict):
-        raise ValueError("state 根节点必须是对象")
-    state.setdefault("meta", {})
-    state["meta"].setdefault("name", "default")
-    state["meta"].setdefault("created_at", datetime.now().isoformat(timespec="seconds"))
-    state["meta"]["version"] = VERSION
-    state.setdefault("user", {})
-    state.setdefault("route", {})
-    state["route"].setdefault("subject", state["meta"].get("name", ""))
-    state["route"].setdefault("total_units", 0)
-    state["route"].setdefault("units", [])
-    state.setdefault("progress", {})
-    state["progress"].setdefault("status", "new")
-    state["progress"].setdefault("current_unit_index", 0)
-    state["progress"].setdefault("completed_units", [])
-    state["progress"].setdefault("overall_percent", 0)
-    state.setdefault("verification", {"checkpoints": [], "final_result": None})
-    state.setdefault("review", {"last_check_at": None, "due_count": 0, "overdue": []})
-    state.setdefault(
-        "mastery",
-        {
-            "version": VERSION,
-            "concepts": {},
-            "next_action": None,
-            "updated_at": datetime.now().isoformat(timespec="seconds"),
-        },
-    )
-    state["mastery"].setdefault("version", VERSION)
-    state["mastery"].setdefault("concepts", {})
-    state["mastery"].setdefault("next_action", None)
-    return state
-
-
-def load_state(path: Path) -> Dict[str, Any]:
-    if not path.exists():
-        raise FileNotFoundError("学习状态文件不存在：%s" % path)
-    data = json.loads(path.read_text(encoding="utf-8-sig"))
-    return normalize_state(data)
-
-
-def save_state(path: Path, state: Dict[str, Any]) -> None:
-    state = normalize_state(state)
-    state["meta"]["updated_at"] = datetime.now().isoformat(timespec="seconds")
-    state["mastery"]["updated_at"] = state["meta"]["updated_at"]
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
-
-
-# ---------------------------------------------------------------------------
-# 掌握度计算
-# ---------------------------------------------------------------------------
-
-
 def normalize_result(value: str) -> str:
     key = str(value or "").strip().lower()
     if key in RESULT_ALIASES:
@@ -203,7 +115,6 @@ def _parse_date(value: Any) -> Optional[date]:
 
 
 def _apply_pass(concept: Dict[str, Any], errors: List[str], kind: str) -> None:
-    before = int(concept.get("level", 0) or 0)
     now = datetime.now().isoformat(timespec="seconds")
     concept["last_result"] = "pass"
     concept["correct_streak"] = int(concept.get("correct_streak", 0) or 0) + 1
@@ -211,42 +122,20 @@ def _apply_pass(concept: Dict[str, Any], errors: List[str], kind: str) -> None:
     interval = REVIEW_INTERVALS[min(concept["review_count"] - 1, len(REVIEW_INTERVALS) - 1)]
     concept["next_review_at"] = _date_str(_today() + timedelta(days=interval))
 
+    # Only an explicit first assessment followed by an independent variant
+    # can unlock the next unit. Ordinary practice may consolidate existing evidence.
     if kind == "first":
         concept["first_pass_at"] = concept.get("first_pass_at") or now
-        concept["level"] = max(before, 2)
-    elif kind == "variant":
-        if concept.get("first_pass_at"):
-            concept["level"] = 3
-            concept["variant_passed"] = True
-            concept["variant_pass_at"] = now
-        else:
-            concept["first_pass_at"] = now
-            concept["level"] = max(before, 2)
-    elif kind == "review":
-        if before < 2:
-            concept["level"] = 2
-        elif before >= 3:
-            concept["level"] = 3
-    else:  # practice
-        if before <= 1:
-            concept["level"] = 2
-            if not concept.get("first_pass_at"):
-                concept["first_pass_at"] = now
-        elif before == 2:
-            concept["level"] = 3
-            concept["variant_passed"] = True
-            concept["variant_pass_at"] = now
-        else:
-            concept["level"] = 3
-
-    concept["advance_ready"] = bool(concept.get("variant_passed")) and int(
-        concept.get("level", 0)
-    ) >= 3
+    elif kind == "variant" and concept.get("first_pass_at"):
+        concept["variant_passed"] = True
+        concept["variant_pass_at"] = now
+    verified = bool(concept.get("first_pass_at") and concept.get("variant_passed"))
+    concept["level"] = 3 if verified else 2
+    concept["advance_ready"] = verified
 
 
 def _apply_partial(concept: Dict[str, Any]) -> None:
-    level = int(concept.get("level", 0) or 0)
-    concept["level"] = max(1, min(level, 1))
+    concept["level"] = 1
     concept["correct_streak"] = 0
     concept["review_count"] = 0
     concept["variant_passed"] = False
@@ -348,7 +237,9 @@ def record_result(
     concept["history"] = history[-20:]
     concepts[name] = concept
 
-    if complete_unit and result == "pass" and concept.get("advance_ready"):
+    required = state.get("requirements", {}).get(str(unit), [])
+    if (complete_unit and result == "pass" and concept.get("advance_ready")
+            and all(concepts.get(c, {}).get("advance_ready") for c in required)):
         _mark_unit_complete(state, unit or name, unit_title or name, concept, errors)
 
     action = recommend(state)
@@ -504,18 +395,18 @@ def recommend(state: Dict[str, Any]) -> Dict[str, Any]:
         }
     elif shaky:
         target = shaky[0]
-        needs_variant = not bool(target.get("variant_passed"))
+        needs_first = not bool(target.get("first_pass_at"))
         action = {
             "type": "practice",
             "target": target["name"],
             "unit": target.get("unit", ""),
-            "mode": "variant" if needs_variant else "practice",
+            "mode": "first" if needs_first else "variant",
             "reason": (
-                "首轮检测已通过，但还没换场景验证；先做 1 道变式题，通过后再推进。"
-                if needs_variant
-                else "基本掌握但还不稳，做 2 道换场景的变式题巩固。"
+                "尚未完成独立首轮检测，请先完成首轮，再做变式。"
+                if needs_first
+                else "首轮已通过，再做 1 道换场景变式，验证能否独立迁移。"
             ),
-            "suggested_count": 1 if needs_variant else 2,
+            "suggested_count": 3 if needs_first else 1,
         }
     elif _concept_list(state):
         concepts = _concept_list(state)
@@ -588,6 +479,8 @@ def practice_targets(state: Dict[str, Any], count: int = 3) -> List[Dict[str, An
                     suggestions.append(item)
         if concept["level"] <= 1:
             suggestions.extend(["概念辨析题", "正例/反例判断"])
+        elif concept["level"] == 2 and not concept.get("first_pass_at"):
+            suggestions.extend(["首轮检测题", "概念辨析题", "应用题"])
         elif concept["level"] == 2 and needs_variant:
             suggestions.extend(["换场景变式题", "应用题"])
         elif concept["level"] == 2:
@@ -675,7 +568,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 print("状态文件已存在：%s" % path, file=sys.stderr)
                 return 1
             state = default_state(args.name)
-            save_state(path, state)
+            save_state(path, state, create=True)
             print("已创建：%s" % path)
             return 0
 
@@ -703,8 +596,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return 0
 
         if args.command == "advise":
+            if state.get("schema") == "teacher.skill/state/v2":
+                if __package__:
+                    from .curriculum import decision
+                else:
+                    from curriculum import decision
+                _print_json(decision(state))
+                return 0
             action = recommend(state)
-            save_state(path, state)
             if args.json:
                 _print_json(action)
             else:

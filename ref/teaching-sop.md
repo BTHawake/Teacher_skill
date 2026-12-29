@@ -305,10 +305,10 @@ version: 4.3.3
 
 ## Step 3.1：生成单元课件
 
-按 `prompts/lesson_template.md` 写 Markdown：
+先按 `prompts/lesson_template.md` 设计易错预测、关键依据、完整范例与新情境检测，再写 Markdown：
 
 - frontmatter：`layout: deck`、`kind: lesson`、`unit`、`title`、`objectives`
-- 每个 `##` = 一个步骤（4-8 步）
+- 每个 `##` = 一个步骤（通常 4–8 步，服务推理完整性）
 - 至少一个图示（flow/layers/timeline/cycle/compare/bars/SVG），配一句“看图说话”
 - 一个 ` ```quiz ` JSON 块：3 题（概念/应用/迁移）
 - `::: hint` / `::: flip` 用于提示和易混概念
@@ -335,7 +335,7 @@ http://127.0.0.1:8765/unit-04.html
 ## Step 3.2：用户阅读 + 答疑
 
 - 用户看 HTML，AI **不要重复课件正文**
-- 用户问概念：2-3 句聊天答疑；如果暴露概念缺口，生成补讲页
+- 用户问概念：针对具体步骤答疑，推导不限句数；有需要再生成补讲页
 - 用户问“下一步”：指向下一个步骤/下一个 h2
 - 用户说“没懂”：换图示/例子写进 HTML；必要时生成 `reteach-` 页
 - 用户可随时翻卡、展开提示、切换主题、复制代码；这些不需要 AI 介入
@@ -442,7 +442,7 @@ Q2 ❌ 漏了最后一步验算（步骤遗漏）。
 
 ## Step 3.7：课件质量检查
 
-- [ ] 4-8 步，每步一个 `##`
+- [ ] 按推理分步，每步一个 `##`
 - [ ] 至少一个图示，有“看图说话”
 - [ ] quiz 3 题，答案/解析完整
 - [ ] 动画不抢注意力；`prefers-reduced-motion` 生效

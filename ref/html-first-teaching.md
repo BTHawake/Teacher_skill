@@ -1,3 +1,5 @@
+> 此页保留 v4 兼容资料。v5 学情、发布、主链接及交卷以 [使用手册](../docs/使用手册.md) 和 [交付流程](lesson-delivery.md) 为准。
+
 ---
 name: html-first-teaching
 description: >
@@ -59,7 +61,7 @@ version: 4.3.3
 
 ### Step 3：生成第 1 单元课件（HTML）
 
-按 `prompts/lesson_template.md` 写 Markdown，必须包含：
+先按 `prompts/lesson_template.md` 设计易错预测、关键依据、完整范例与新情境检测，再写 Markdown，必须包含：
 
 - `layout: deck`
 - 每个 `##` 是一个步骤
@@ -101,7 +103,7 @@ python scripts/lesson_html.py build \
 
 ### Step 5：用户学习 + 提问
 
-- 用户问概念：先 2-3 句答疑；如果暴露概念缺口，生成补讲页
+- 用户问概念：先解释卡住的具体一步，必要时生成补讲页
 - 用户问“下一步”：引导看下一步/下一个 h2
 - 用户说“没懂”：不要重复原话；换图示/例子，写进 HTML
 
@@ -308,7 +310,7 @@ python scripts/course_server.py --course "计算机组成原理" --port 8765
 
 ### 长度
 
-默认 3-5 行；需要更长时，写进 HTML 再给链接。
+3–5 行只针对导览。答疑要展开卡住的一步，按需给补讲页。
 
 ---
 
@@ -324,9 +326,11 @@ python scripts/course_server.py --course "计算机组成原理" --port 8765
 
 ## 9. 质量检查
 
+先执行 `scripts/check_lesson.py`。另按写作指南自查为何成立、何时失效、怎样独立验证。页面可打开不代表内容已经达标。
+
 生成 HTML 后快速检查：
 
-- [ ] 每个 `##` 是一个步骤，步骤数 4-8
+- [ ] 每个 `##` 是一个步骤，推理完整，通常 4–8 步
 - [ ] 至少一个图示；图有“看图说话”
 - [ ] quiz 3 题，答案/解析完整
 - [ ] 动画不抢注意力；`prefers-reduced-motion` 生效

@@ -8,7 +8,7 @@ teacher-skill 学习状态持久化管理 (v3.0)
   --new <name>           创建新的学习会话（初始化状态）
 
 掌握度的记录/决策由 scripts/mastery.py 负责；本脚本保留为兼容入口。
-状态文件存储在 teachers/{name}/learning-state.json
+--new 只在当前工作目录的 teachers/{name}/learning-state.json 新建，不改写已有状态。
 """
 
 import argparse
@@ -17,70 +17,29 @@ import os
 import sys
 from datetime import datetime
 
-STATE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "teachers")
+if __package__:
+    from .course_paths import TEACHERS_DIR, local_path, safe_component
+else:
+    from course_paths import TEACHERS_DIR, local_path, safe_component
 
 
-def default_state(name="default"):
-    """返回默认的学习状态结构。"""
-    now = datetime.now().isoformat()
-    return {
-        "meta": {
-            "name": name,
-            "created_at": now,
-            "updated_at": now,
-            "version": "4.3.3"
-        },
-        "user": {
-            "level": None,
-            "familiar_fields": [],
-            "learning_goal": "",
-            "time_expectation": ""
-        },
-        "route": {
-            "subject": "",
-            "material_type": "",
-            "total_units": 0,
-            "units": []
-        },
-        "progress": {
-            "status": "new",
-            "current_unit_index": 0,
-            "completed_units": [],
-            "overall_percent": 0
-        },
-        "verification": {
-            "checkpoints": [],
-            "final_result": None
-        },
-        "review": {
-            "last_check_at": None,
-            "due_count": 0,
-            "overdue": []
-        },
-        "mastery": {
-            "version": "4.3.3",
-            "concepts": {},
-            "next_action": None
-        }
-    }
+if __package__:
+    from . import state_store
+else:
+    import state_store
+
+default_state = state_store.default_state
 
 
 def load_state(path):
-    """从文件加载学习状态，不存在则打印错误并返回None。"""
     if not os.path.exists(path):
-        e = json.dumps({"error": "file not found: " + path})
-        print(e)
+        print(json.dumps({"error": "file not found: " + path}))
         return None
-    with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)
+    return state_store.load_state(path)
 
 
-def save_state(path, state):
-    """保存学习状态到文件，自动创建父目录。"""
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    state["meta"]["updated_at"] = datetime.now().isoformat()
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(state, f, ensure_ascii=False, indent=2)
+def save_state(path, state, *, create=False):
+    state_store.save_state(path, state, create=create)
     print(json.dumps({"status": "saved", "path": path}))
 
 
@@ -216,8 +175,16 @@ def main():
 
     if args.new:
         state = default_state(args.new)
-        path = os.path.join(STATE_DIR, args.new, "learning-state.json")
-        save_state(path, state)
+        folder = safe_component(args.new, fallback="")
+        if not folder:
+            parser.error("课程名称不能为空")
+        try:
+            path = str(local_path(TEACHERS_DIR, folder, "learning-state.json"))
+            save_state(path, state, create=True)
+        except FileExistsError:
+            parser.error("学习记录已存在，请用 --load 续学：" + path)
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
         print_summary(state)
 
     elif args.save:

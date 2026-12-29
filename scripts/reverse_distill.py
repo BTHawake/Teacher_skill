@@ -21,9 +21,10 @@ import re
 import urllib.request
 import urllib.error
 
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-SUBJECTS_DIR = os.path.join(SCRIPT_DIR, "..", "subjects")
-REFS_DIR = os.path.join(SCRIPT_DIR, "..", "ref")
+if __package__:
+    from .course_paths import local_path, safe_component
+else:
+    from course_paths import local_path, safe_component
 
 
 # ==================== Skill 获取 ====================
@@ -316,7 +317,7 @@ def main():
             # 生成骨架文件
             skel = generate_skel(analysis, args.generate)
             if skel:
-                output_path = os.path.join(SUBJECTS_DIR, f"{args.generate}-teacher-SKILL.md")
+                output_path = local_path("subjects", f"{safe_component(args.generate)}-teacher-SKILL.md")
                 os.makedirs(os.path.dirname(output_path), exist_ok=True)
                 with open(output_path, "w", encoding="utf-8") as f:
                     f.write(skel)
@@ -332,7 +333,7 @@ def main():
         print_analysis(analysis)
         # 同时保存分析结果到 JSON
         safe_name = analysis.get("name", "unknown").replace(" ", "-").replace("/", "-")
-        analysis_path = os.path.join(REFS_DIR, f"analysis-{safe_name}.json")
+        analysis_path = local_path("ref", f"analysis-{safe_component(safe_name)}.json")
         os.makedirs(os.path.dirname(analysis_path), exist_ok=True)
         with open(analysis_path, "w", encoding="utf-8") as f:
             json.dump(analysis, f, ensure_ascii=False, indent=2)

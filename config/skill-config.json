@@ -1,5 +1,5 @@
 {
-  "version": "4.3.3",
+  "version": "5.0.0",
   "name": "teacher-skills",
   "description": "AI老师Skill - HTML 主课堂：分步课件、答题卡提交、自适应补讲/练习/复习",
   "author": "teacher-skills",
@@ -136,6 +136,11 @@
       "path": "scripts/dsh_host.py",
       "description": "探测 DSH 插件、课程服务或空闲端口",
       "usage": "python scripts/dsh_host.py --course <课程> --workspace <工作区名> --json"
+    },
+    "teacher": {
+      "path": "scripts/teacher.py",
+      "description": "课程、证据、迁移与发布入口",
+      "usage": "python scripts/teacher.py prepare --course <课程> --unit U1"
     }
   },
   "references": [
@@ -182,9 +187,9 @@
     "auto_after_unit": true,
     "answers_collapsed": true,
     "theme": "auto",
-    "build_command": "python scripts/lesson_html.py build --course {course} --file {file} --state {state}",
-    "rebuild_command": "python scripts/lesson_html.py rebuild --course {course} --state {state}",
-    "index_command": "python scripts/lesson_html.py index --course {course} --state {state}",
+    "build_command": "python scripts/teacher.py publish --course \"{course}\" --file \"{file}\"",
+    "rebuild_command": "python scripts/teacher.py publish --course \"{course}\" --file \"{file}\"",
+    "index_command": "python scripts/teacher.py sync --course \"{course}\"",
     "layout": "deck",
     "answers_dir": "answers",
     "server": {
@@ -217,7 +222,7 @@
     ],
     "review_batch_limit": 3,
     "review_backlog_threshold": 5,
-    "practice_default_count": 3,
+    "practice_default_count": 2,
     "max_rounds_per_concept": 3,
     "autonomy": {
       "within_unit": "auto",
@@ -234,7 +239,7 @@
       "迁移失败",
       "记忆混淆"
     ],
-    "answer_source": "讲义/{course}/answers/latest.json",
+    "answer_source": "teachers/{course}/submissions/{submission_id}.json",
     "page_types": {
       "reteach": "reteach-XX-标题.html",
       "practice": "practice-XX-标题.html",
@@ -249,14 +254,17 @@
     ],
     "micro_flow": "每个 subjects/*.md 的 frontmatter 含 subject/type/version，正文含 5 步执行微流程",
     "template": "subjects/_template-SKILL.md",
-    "html_first": "v4.0：HTML 主课堂；聊天只做诊断/答疑/批改/决策"
+    "html_first": "v4.0：HTML 主课堂；聊天只做诊断/答疑/批改/决策",
+    "specializations": [
+      "408"
+    ]
   },
   "dsh_host": {
     "probe_script": "scripts/dsh_host.py",
     "plugin_repo": "git@github.com:BTHawake/dsh-Teacher-skill.git",
-    "plugin_id": "teacher-course",
+    "plugin_id": "dsh-teacher-skill",
     "health_path": "/teacher/api/health",
     "answers_path": "/teacher/api/answers",
-    "restart_required": true
+    "restart_required": false
   }
 }

@@ -29,6 +29,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html
 import json
 import math
@@ -39,9 +40,22 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-VERSION = "4.3.3"
-DEFAULT_OUTPUT_DIR = "讲义"
-DEFAULT_STATE_GLOB = "teachers/*/learning-state.json"
+if __package__:
+    from . import classroom
+    from .course_paths import DEFAULT_OUTPUT_DIR, TEACHERS_DIR, local_path, safe_component
+else:
+    import classroom
+    from course_paths import DEFAULT_OUTPUT_DIR, TEACHERS_DIR, local_path, safe_component
+
+if __package__:
+    from . import assessment, curriculum
+    from .state_store import VERSION
+else:
+    import assessment, curriculum
+    from state_store import VERSION
+
+ANSWER_JS = (classroom.UI / "answers.js").read_text(encoding="utf-8")
+DEFAULT_STATE_GLOB = TEACHERS_DIR + "/*/learning-state.json"
 
 CALLOUTS: Dict[str, Dict[str, str]] = {
     "definition": {"label": "定义", "icon": "§", "class": "definition"},
@@ -221,23 +235,6 @@ def as_list(value: Any) -> List[str]:
     if not text:
         return []
     return [text]
-
-
-def safe_component(name: Any, fallback: str = "course") -> str:
-    """生成安全的文件/目录名（保留中文）。"""
-    text = unicodedata.normalize("NFKC", str(name or "")).strip()
-    text = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "-", text)
-    text = re.sub(r"\s+", " ", text).strip(" .")
-    if not text:
-        text = fallback
-    reserved = {
-        "CON", "PRN", "AUX", "NUL",
-        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-    }
-    if text.upper() in reserved:
-        text = "_" + text
-    return text[:80]
 
 
 def slugify(text: Any, fallback: str = "lesson") -> str:
@@ -429,6 +426,15 @@ class MarkdownRenderer:
                     code_lines.append(lines[j])
                     j += 1
                 code = "\n".join(code_lines)
+                if lang.lower() in ("predict", "walkthrough"):
+                    try:
+                        out.append(classroom.render_block(lang.lower(), code))
+                    except (ValueError, TypeError) as exc:
+                        message = "%s：%s" % (lang, exc)
+                        _warn(message)
+                        out.append('<div class="quiz-error">%s</div>' % html.escape(message))
+                    i = j + 1
+                    continue
                 if lang.lower() == "quiz":
                     try:
                         data = json.loads(code)
@@ -438,9 +444,9 @@ class MarkdownRenderer:
                             raise ValueError('quiz 需要 {"questions": [...]} 结构')
                         if self.quiz is None:
                             self.quiz = data
+                            out.append("<!--QUIZ-->")
                         else:
                             self.quiz["questions"].extend(data["questions"])
-                        out.append("<!--QUIZ-->")
                     except (ValueError, TypeError) as exc:
                         self.quiz_error = str(exc)
                         out.append(
@@ -1122,20 +1128,10 @@ details.answer .answer-body>*:last-child{margin-bottom:0}
 
 LESSON_JS = r"""
 (function(){
-  var toggle=document.getElementById('toggle-answers');
-  if(toggle){
-    toggle.addEventListener('click',function(){
-      var all=Array.prototype.slice.call(document.querySelectorAll('details.answer,details.quiz-answer'));
-      if(!all.length){return;}
-      var anyClosed=all.some(function(d){return !d.open;});
-      all.forEach(function(d){d.open=anyClosed;});
-      toggle.textContent=anyClosed?'收起全部答案':'展开全部答案';
-    });
-  }
   var printBtn=document.getElementById('print-btn');
   if(printBtn){printBtn.addEventListener('click',function(){window.print();});}
   var links=Array.prototype.slice.call(document.querySelectorAll('.toc a[href^="#"]'));
-  if(links.length && 'IntersectionObserver' in window){
+  if(!document.querySelector('.deck') && links.length && 'IntersectionObserver' in window){
     var map={};
     links.forEach(function(a){map[decodeURIComponent(a.getAttribute('href').slice(1))]=a;});
     var obs=new IntersectionObserver(function(entries){
@@ -1153,7 +1149,7 @@ LESSON_JS = r"""
   window.addEventListener('beforeprint',function(){
     opened=[];
     document.querySelectorAll('details.answer,details.quiz-answer').forEach(function(d){
-      opened.push([d,d.open]);d.open=true;
+      if(!d.hidden){opened.push([d,d.open]);d.open=true;}
     });
   });
   window.addEventListener('afterprint',function(){
@@ -1335,13 +1331,12 @@ details.hint .answer-body{padding:0 0 10px;border-top:1px dashed var(--border);p
 QUIZ_JS = r"""
 (function(){
   var card=document.querySelector('.quiz-card');
-  if(!card){return;}
+  if(!card || card.dataset.binding){return;}
   var status=card.querySelector('.quiz-status');
   var submissionBox=card.querySelector('.quiz-submission');
   var submitBtn=card.querySelector('.quiz-submit');
   var copyBtn=card.querySelector('.quiz-copy');
-  var revealBtn=card.querySelector('.quiz-reveal');
-  var storageKey='teacher-quiz:'+(card.dataset.course||'')+':'+(card.dataset.unit||'');
+  var storageKey='teacher-quiz:'+location.pathname+':'+card.dataset.sheet;
 
   function questions(){
     return Array.prototype.slice.call(card.querySelectorAll('.quiz-question'));
@@ -1403,9 +1398,9 @@ QUIZ_JS = r"""
     try{draft=JSON.parse(raw);}catch(e){return;}
     if(!Array.isArray(draft)){return;}
     draft.forEach(function(item){
-      var q=card.querySelector('.quiz-question[data-qid="'+item.id+'"]');
+      var q=questions().find(function(el){return item && el.dataset.qid===item.id;});
       if(!q){return;}
-      var radio=q.querySelector('input[type=radio][value="'+item.value+'"]');
+      var radio=Array.from(q.querySelectorAll('input[type=radio]')).find(function(el){return el.value===item.value;});
       if(radio){radio.checked=true;return;}
       var ta=q.querySelector('textarea');
       if(ta){ta.value=item.value||'';}
@@ -1414,6 +1409,8 @@ QUIZ_JS = r"""
   function saveAndCount(){
     saveDraft();
     updateCount();
+    setStatus('');
+    if(submissionBox){submissionBox.hidden=true;}
   }
   card.addEventListener('change',saveAndCount);
   card.addEventListener('input',saveAndCount);
@@ -1426,7 +1423,7 @@ QUIZ_JS = r"""
     submissionBox.value=text;
     submissionBox.focus();
     submissionBox.select();
-    try{document.execCommand('copy');setStatus('已复制提交文本，粘贴到聊天发给 AI。','ok');}
+    try{if(!document.execCommand('copy')){throw new Error('manual');}setStatus('已复制提交文本，粘贴到聊天发给 AI。','ok');}
     catch(e){setStatus('请手动复制下面的提交文本。','err');}
   }
   if(copyBtn){
@@ -1441,16 +1438,11 @@ QUIZ_JS = r"""
       }
     });
   }
-  if(revealBtn){
-    revealBtn.addEventListener('click',function(){
-      var all=Array.prototype.slice.call(card.querySelectorAll('details.quiz-answer'));
-      var anyClosed=all.some(function(d){return !d.open;});
-      all.forEach(function(d){d.open=anyClosed;});
-      revealBtn.textContent=anyClosed?'收起参考答案':'查看参考答案';
-    });
-  }
   if(submitBtn){
     submitBtn.addEventListener('click',function(){
+      if(!collect().some(function(a){return a.value.trim();})){
+        setStatus('至少试答一道题，再交给老师。','err');return;
+      }
       var url='';
       var apiPath=card.dataset.apiPath||'';
       try{
@@ -1463,8 +1455,7 @@ QUIZ_JS = r"""
             url=new URL(apiPath,location.href).href;
           }
         }else if(location.protocol==='file:'){
-          var base=card.dataset.serverUrl||'';
-          if(base){url=base.replace(/\/$/,'')+'/api/answers';}
+          url='';
         }else{
           url=new URL('api/answers',location.href).href;
         }
@@ -1475,7 +1466,9 @@ QUIZ_JS = r"""
         return;
       }
       var headers={'Content-Type':'application/json'};
-      if(card.dataset.apiToken){headers['x-teacher-token']=card.dataset.apiToken;}
+
+      submitBtn.disabled=true;
+      var sent=JSON.stringify(collect());
       setStatus('正在提交…');
       fetch(url,{
         method:'POST',
@@ -1485,11 +1478,14 @@ QUIZ_JS = r"""
         if(!r.ok){throw new Error('HTTP '+r.status);}
         return r.json();
       }).then(function(){
-        setStatus('已提交！去聊天告诉 AI：答好了。','ok');
+        if(sent!==JSON.stringify(collect())){
+          setStatus('已提交上一版，当前修改还没有提交。');return;
+        }
+        setStatus('已提交，回到对话告诉老师“答好了”。','ok');
       }).catch(function(){
         setStatus('提交失败（本地服务未启动？）。已生成提交文本，请复制到聊天。','err');
         fallbackCopy(submissionText());
-      });
+      }).finally(function(){submitBtn.disabled=false;});
     });
   }
 })();
@@ -1501,7 +1497,18 @@ DECK_JS = r"""
   if(!deck){return;}
   var steps=Array.prototype.slice.call(deck.querySelectorAll('.deck-step'));
   if(!steps.length){return;}
+  var start=steps[0].querySelector('.intro-skip')?1:0;
   var links=Array.prototype.slice.call(document.querySelectorAll('.deck-toc a[data-step]'));
+  if(start && links[0]){links[0].parentElement.hidden=true;}
+  if(steps.length===1){
+    deck.querySelector('.deck-top').hidden=true;
+    deck.querySelector('.deck-controls').hidden=true;
+  }
+  var menu=document.getElementById('step-menu');
+  links.forEach(function(a,i){
+    if(i>=start && menu){menu.add(new Option((i?i+'  ·  ':'')+a.textContent,i));}
+  });
+  if(menu){menu.addEventListener('change',function(){show(Number(menu.value),true);});}
   var bar=deck.querySelector('.deck-progress > i');
   var counter=deck.querySelector('.deck-counter');
   var readEl=deck.querySelector('.deck-read');
@@ -1511,7 +1518,12 @@ DECK_JS = r"""
   var total=parseInt(deck.getAttribute('data-total'),10);
   if(!total){total=Math.max(0,steps.length-1);}
   var visited={};
-  var visitKey='teacher-deck:'+location.pathname;
+  var scope=document.body.dataset.position||location.pathname;
+  var visitKey='teacher-deck:'+scope;
+  var ids=steps.map(function(step,i){
+    return step.querySelector('h2')?.id || 'step-'+(i+1);
+  });
+  links.forEach(function(a,i){a.setAttribute('href','#'+ids[i]);});
   try{visited=JSON.parse(localStorage.getItem(visitKey)||'{}')||{};}catch(e){visited={};}
   function saveVisited(){
     try{localStorage.setItem(visitKey,JSON.stringify(visited));}catch(e){}
@@ -1519,18 +1531,22 @@ DECK_JS = r"""
   function renderVisited(){
     var count=0;
     links.forEach(function(a,i){
-      var seen=!!visited[i];
+      var seen=!!visited[ids[i]];
       a.classList.toggle('visited',seen);
       if(seen && i>0){count++;}
     });
-    if(readEl){readEl.textContent='已读 '+count+'/'+total;}
+    if(readEl){readEl.textContent='看过 '+count+'/'+total;}
   }
   function markVisited(index){
-    if(!visited[index]){visited[index]=true;saveVisited();}
+    if(!visited[ids[index]]){visited[ids[index]]=true;saveVisited();}
     renderVisited();
   }
   function show(index,scroll){
-    current=Math.max(0,Math.min(steps.length-1,index));
+    current=Math.max(start,Math.min(steps.length-1,index));
+    if(menu){menu.value=String(current);}
+    try{localStorage.setItem(visitKey+':at',ids[current]);
+      if(document.body.dataset.courseId) localStorage.setItem('teacher-recent:'+document.body.dataset.courseId,
+        JSON.stringify([scope,ids[current],links[current].textContent]));}catch(e){}
     steps.forEach(function(step,i){
       var active=i===current;
       step.classList.toggle('active',active);
@@ -1543,24 +1559,42 @@ DECK_JS = r"""
     if(bar){bar.style.width=(total?current/total*100:0)+'%';}
     if(counter){counter.textContent=current===0?'开始':current+' / '+total;}
     markVisited(current);
-    if(prev){prev.disabled=current===0;}
-    if(next){next.disabled=current===steps.length-1;}
-    try{history.replaceState(null,'','#step-'+(current+1));}catch(e){}
-    if(scroll){window.scrollTo({top:0,behavior:'smooth'});}
+    if(prev){prev.disabled=current===start;}
+    if(next){
+      next.textContent=current===steps.length-1?'回到开头 ↑':'下一步 →';
+      next.hidden=steps.length-start<2;
+    }
+    document.body.classList.toggle('last-step',current===steps.length-1);
+    if(scroll){steps[current].tabIndex=-1;steps[current].focus({preventScroll:true});}
+    try{history.replaceState(null,'','#'+ids[current]);}catch(e){}
+    if(scroll){window.scrollTo({top:0,behavior:'instant'});}
   }
   if(prev){prev.addEventListener('click',function(){show(current-1,true);});}
-  if(next){next.addEventListener('click',function(){show(current+1,true);});}
+  if(next){next.addEventListener('click',function(){show(current===steps.length-1?start:current+1,true);});}
   links.forEach(function(a,i){
     a.addEventListener('click',function(ev){ev.preventDefault();show(i,true);});
   });
   document.addEventListener('keydown',function(ev){
+    if(ev.altKey || ev.ctrlKey || ev.metaKey || document.querySelector('dialog[open]')){return;}
     if(ev.target && /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)){return;}
     if(ev.key==='ArrowLeft'){show(current-1,true);}
     if(ev.key==='ArrowRight'){show(current+1,true);}
   });
-  var match=/^#step-(\d+)$/.exec(location.hash||'');
+  function resolve(hash){
+    try {hash=decodeURIComponent(hash);} catch(_){}
+    var i=ids.indexOf(hash);
+    if(i>=0) return i;
+    var legacy=/^step-(\d+)$/.exec(hash);
+    return legacy?Number(legacy[1])-1:-1;
+  }
   renderVisited();
-  show(match?parseInt(match[1],10)-1:0,false);
+  var resume=resolve(location.hash.slice(1));
+  if(resume<0) try {resume=resolve(localStorage.getItem(visitKey+':at'));} catch(_){}
+  show(resume<0?start:resume,false);
+  window.addEventListener('hashchange',function(){
+    var target=resolve(location.hash.slice(1));
+    if(target>=0) show(target,true);
+  });
 })();
 """
 
@@ -1682,13 +1716,10 @@ def _quiz_data_attrs(api_path: str, workspace: str, api_token: str, meta: Dict[s
     attrs: List[str] = []
     path = normalize_api_path(api_path or str(meta.get("api_path") or ""))
     ws = workspace or str(meta.get("workspace") or "")
-    token = api_token or str(meta.get("api_token") or "")
     if path:
         attrs.append(' data-api-path="%s"' % _escape(path))
     if ws:
         attrs.append(' data-workspace="%s"' % _escape(ws))
-    if token:
-        attrs.append(' data-api-token="%s"' % _escape(token))
     return "".join(attrs)
 
 
@@ -1707,6 +1738,11 @@ def render_quiz_card(
     if not isinstance(questions, list) or not questions:
         return ""
 
+    sheet = meta.get('_sheet')
+    if sheet:
+        questions = sheet['parts']
+    elif any('parts' in q for q in questions if isinstance(q, dict)):
+        questions = assessment.flatten(questions)
     blocks: List[str] = []
     for idx, question in enumerate(questions, 1):
         if not isinstance(question, dict):
@@ -1714,6 +1750,8 @@ def render_quiz_card(
         qid = str(question.get("id") or "Q%d" % idx)
         qtype = str(question.get("type") or "text").lower()
         prompt = _inline(str(question.get("prompt") or ""))
+        if question.get('context'):
+            prompt = '<div class="context">%s</div>%s' % (_inline(question['context']), prompt)
         options = question.get("options")
         if qtype == "choice" and isinstance(options, list) and options:
             opts: List[str] = []
@@ -1741,9 +1779,12 @@ def render_quiz_card(
         else:
             body = (
                 '<textarea class="quiz-text" data-qid="%s" '
-                'placeholder="在这里写答案或关键步骤；也可以只写你的思路"></textarea>'
+                'aria-label="作答" placeholder="写下判断和关键理由…"></textarea>'
                 % _escape(qid)
             )
+        hint = str(question.get("hint") or "").strip()
+        if hint:
+            body += '<details class="hint scaffold"><summary>给我一点提示</summary><div class="answer-body">%s</div></details>' % _inline(hint)
         answer = question.get("answer")
         explanation = str(question.get("explanation") or "").strip()
         answer_parts: List[str] = []
@@ -1754,10 +1795,16 @@ def render_quiz_card(
         answer_html = ""
         if answer_parts:
             answer_html = (
-                '<details class="quiz-answer"><summary>参考答案</summary>'
+                '<details class="quiz-answer"><summary>对照解法</summary>'
                 '<div class="quiz-explanation">%s</div></details>'
                 % "".join(answer_parts)
             )
+        if sheet:
+            if sheet['mode'] == 'assessment':
+                answer_html = answer_html.replace('class="quiz-answer"', 'class="quiz-answer" hidden')
+                body = body.replace('给我一点提示', '看提示（本问计为辅助）')
+            elif qtype == 'text':
+                body += '<small>自查 · 判断有依据吗？说明了条件改变的影响吗？</small>'
         blocks.append(
             '<div class="quiz-question" data-qid="%s" data-qtype="%s">'
             '<div class="quiz-q-title">第 %d 题</div>'
@@ -1765,23 +1812,56 @@ def render_quiz_card(
             % (_escape(qid), _escape(qtype), idx, prompt, body, answer_html)
         )
 
+        if sheet:
+            feedback = {k: question.get(k) for k in ('answer','feedback','explanation')}
+            label = '第 %d 题' % question['number']
+            if question['part_id'] != 'main':
+                label += ' · ' + _escape(question['part_id'])
+            blocks[-1] = blocks[-1].replace('第 %d 题' % idx, label + ' <span class="aid-status"></span>', 1)
+            blocks[-1] = blocks[-1].replace('data-qtype=', 'data-feedback="%s" data-qtype=' %
+                _escape(json.dumps(feedback, ensure_ascii=False)), 1)
+            blocks[-1] = blocks[-1][:-6] + '<div class="quick" role="status"></div></div>'
     if not blocks:
         return ""
     course = _escape(meta.get("course"))
     unit = _escape(meta.get("unit") or meta.get("order") or "")
     title = _escape(meta.get("title"))
+    fingerprint = hashlib.sha256(json.dumps(questions, sort_keys=True).encode()).hexdigest()[:16]
+    if meta.get("standalone") is True:
+        attrs = ""
+        instructions = "先独立尝试。可复制答案到对话中请老师批改。"
+        actions = '<button class="btn btn-primary quiz-copy" type="button">复制我的答案</button>'
+    else:
+        attrs = ' data-server-url="%s"%s' % (
+            _escape(server_url), _quiz_data_attrs(api_path, workspace, api_token, meta)
+        )
+        instructions = "先独立尝试，再按需看提示。完成后提交给老师。"
+        actions = (
+            '<button class="btn btn-primary quiz-submit" type="button">提交答案</button>'
+            '<button class="btn quiz-copy" type="button">复制提交文本</button>'
+        )
+    if sheet:
+        binding = {k: sheet[k] for k in assessment.BINDINGS}
+        binding.update(events=bool(meta.get('_events')), questions=bool(meta.get('_questions')), results=bool(meta.get('_results')))
+        attrs += ' data-binding="%s" data-transport="%s"' % (
+            _escape(json.dumps(binding, ensure_ascii=False)), _escape(meta.get('_transport', 'v2')))
+        instructions = (('独立检测 · 提交或导出后可对照解法。' if sheet['mode']=='assessment' else
+                         '学习模式 · 可反复尝试，练习不作晋级凭据。') +
+                        ('离线答题，请复制或导出。' if meta.get('standalone') else '') +
+                        '共 %d 题。' % len(quiz['questions']))
+        actions += ('<button type="button" class="btn download">导出答卷</button>'
+                    '<button type="button" class="btn retry" hidden>修改并重新尝试</button>'
+                    '<button type="button" class="btn result" hidden>查看批改</button>'
+                    '<button type="button" class="btn clear">清除草稿</button>'
+                    '<span class="storage-note" role="status"></span>')
     return (
         '<section class="quiz-card" data-course="%s" data-unit="%s" data-title="%s" '
-        'data-server-url="%s"%s>'
+        'data-sheet="%s"%s>'
         '<div class="quiz-card-head"><strong>答题卡</strong>'
-        "<span>做完点“提交答案”；若本地服务未启动，点“复制提交文本”发到聊天。</span>"
+        "<span>%s</span>"
         '<span class="quiz-count" data-total="%d">已答 0/%d</span></div>'
         "<form class=\"quiz-form\" onsubmit=\"return false\">%s</form>"
-        '<div class="quiz-actions">'
-        '<button class="btn btn-primary quiz-submit" type="button">提交答案</button>'
-        '<button class="btn quiz-copy" type="button">复制提交文本</button>'
-        '<button class="btn quiz-reveal" type="button">查看参考答案</button>'
-        "</div>"
+        '<div class="quiz-actions">%s</div>'
         '<p class="quiz-status" role="status"></p>'
         '<textarea class="quiz-submission" readonly hidden aria-label="提交文本"></textarea>'
         "</section>"
@@ -1789,11 +1869,13 @@ def render_quiz_card(
             course,
             unit,
             title,
-            _escape(server_url),
-            _quiz_data_attrs(api_path, workspace, api_token, meta),
+            fingerprint,
+            attrs,
+            instructions,
             len(blocks),
             len(blocks),
             "".join(blocks),
+            actions,
         )
     )
 
@@ -1822,10 +1904,19 @@ def _render_deck(content_html: str) -> Tuple[str, List[str]]:
     ]
     if preamble:
         intro.append(preamble)
+    elif sections:
+        intro.append('<span class="intro-skip" hidden></span>')
     intro.append("</section>")
     steps.append("".join(intro))
 
+    used_ids = set()
     for idx, section in enumerate(sections, 1):
+        base_id = "s-" + hashlib.sha256(labels[idx].encode()).hexdigest()[:12]
+        sid = base_id
+        while sid in used_ids:
+            sid += "-2"
+        used_ids.add(sid)
+        section = re.sub(r'<h2 id="sec-\d+">', '<h2 id="%s">' % sid, section, count=1)
         steps.append(
             '<section class="deck-step" id="step-%d" data-step="%d" aria-hidden="true">'
             '<div class="step-kicker">步骤 %d / %d</div>%s</section>'
@@ -1858,12 +1949,13 @@ def _render_deck_nav(labels: List[str]) -> str:
         )
     return (
         '<nav class="toc deck-toc" aria-label="课件步骤">'
-        '<p class="toc-title">课件步骤</p><ol>%s</ol></nav>' % "".join(items)
+        '<p class="toc-title">本节路线</p><ol>%s</ol></nav>'
+        '<select id="step-menu" aria-label="切换步骤"></select>' % "".join(items)
     )
 
 
 def _render_toc(headings: List[Dict[str, Any]]) -> str:
-    if not headings:
+    if not any(h["level"] == 2 for h in headings):
         return ""
     items: List[str] = ['<nav class="toc" aria-label="本页目录">', '<p class="toc-title">本页目录</p>', "<ol>"]
     for heading in headings:
@@ -1975,7 +2067,13 @@ def render_lesson_page(
             )
         )
 
+    standalone = meta.get("standalone") is True
     quiz_card = render_quiz_card(quiz, meta, server_url, api_path, workspace, api_token)
+    if standalone:
+        prev_html = next_html = ""
+    if meta.get('_sheet'):
+        prev_html = '<a href="index.html">← 返回课程首页</a>'
+        next_html = ""
     if quiz_card:
         if "<!--QUIZ-->" in content_html:
             content_html = content_html.replace("<!--QUIZ-->", quiz_card)
@@ -1991,7 +2089,7 @@ def render_lesson_page(
         body_class = "layout-deck"
     else:
         toc_html = _render_toc(headings)
-        body_class = "layout-article"
+        body_class = "layout-article" + ("" if toc_html else " single-column")
     meta_bits = []
     if date_text:
         meta_bits.append('<span class="chip">%s</span>' % date_text)
@@ -2016,17 +2114,24 @@ def render_lesson_page(
 <meta name="generator" content="teacher.skill v__VERSION__">
 <title>__TITLE__ · __COURSE__</title>
 <style>__CSS__</style>
+<noscript><style>
+.deck-step{display:block!important}.deck-top,.deck-controls,.deck-toc,.walk-nav,.quiz-actions,.topbar-actions,#step-menu,.deck-step:has(.intro-skip){display:none!important}
+.picks{display:block}.pick{display:block;width:100%}.pick::after{content:attr(data-note);display:block}.pick[data-right="1"] b::after{content:" ✓"}
+</style></noscript>
 </head>
-<body class="__BODY_CLASS__">
+<body class="__BODY_CLASS__" data-build="__BUILD__" data-position="__POSITION__" data-course-id="__CID__">
+<noscript>当前可阅读正文、题目和推演。切换步骤、提示记录、自动保存与交卷需启用 JavaScript。</noscript>
 <a class="skip" href="#main">跳到正文</a>
 <header class="topbar">
   <div class="topbar-inner">
-    <div class="brand"><span class="logo">T</span><a href="index.html">__COURSE__</a></div>
+    <div class="brand"><span class="logo" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 6Q8 3 2 5V19Q8 17 12 20Q16 17 22 19V5Q16 3 12 6V20"/></svg></span><a href="index.html">__COURSE__</a></div>
     <div class="topbar-actions">
-      <a class="btn back-to-chat" id="back-to-chat" href="#" hidden>← 返回对话</a>
-      <button class="btn" id="theme-btn" type="button">主题：自动</button>
-      <button class="btn" id="toggle-answers" type="button">展开全部答案</button>
-      <button class="btn" id="print-btn" type="button">打印 / PDF</button>
+      __CHAT__
+      <button class="btn" id="ask" type="button">问老师</button>
+      <details class="tools"><summary class="btn">设置</summary><div>
+        <button class="btn" id="theme-btn" type="button">主题：自动</button>
+        <button class="btn" id="print-btn" type="button">打印 / PDF</button>
+      </div></details>
     </div>
   </div>
 </header>
@@ -2034,31 +2139,41 @@ def render_lesson_page(
   __TOC__
   <main class="lesson" id="main">
     <header class="lesson-header">
-      <div class="eyebrow"><a href="index.html">课程讲义</a><span>/</span><span>__UNIT_LABEL__</span></div>
-      <h1>__TITLE__</h1>
-      <div class="meta">__META__</div>
-      __OBJECTIVES__
+      <div class="lesson-id"><span>__UNIT_LABEL__</span><h1>__TITLE__</h1></div>
+      <details class="lesson-info"><summary>学习目标与资料</summary>
+        __OBJECTIVES__<div class="meta">__META__</div>__SOURCES__
+      </details>
     </header>
     <article class="content">
       __CONTENT__
     </article>
     <footer class="lesson-footer">
-      __SOURCES__
       <div class="prevnext">__PREV____NEXT__</div>
       <p class="footer-note">由 teacher.skill v__VERSION__ 生成 · __GENERATED__<br>本页面为本地学习讲义，不依赖网络。</p>
     </footer>
   </main>
 </div>
+__ASK__
 <script>__JS__</script>
 </body>
 </html>
 """
+    if not meta.get('_build'):
+        page = page.replace(' data-build="__BUILD__" data-position="__POSITION__" data-course-id="__CID__"', '')
+    if standalone:
+        page = page.replace('<a href="index.html">__COURSE__</a>', '<span>__COURSE__</span>')
+
     replacements = {
         "__VERSION__": VERSION,
         "__TITLE__": html.escape(title),
         "__COURSE__": html.escape(course),
-        "__CSS__": COMMON_CSS + QUIZ_CSS + VIVID_CSS,
+        "__CSS__": COMMON_CSS + QUIZ_CSS + VIVID_CSS + classroom.CSS,
+        "__ASK__": classroom.ASK,
+        "__CHAT__": "" if standalone else '<a class="btn back-to-chat" id="back-to-chat" href="#" hidden>← 返回对话</a>',
         "__BODY_CLASS__": body_class,
+        "__BUILD__": _escape(meta.get('_build','')),
+        "__POSITION__": _escape(meta.get('_position','')),
+        "__CID__": _escape(meta.get('_cid','')),
         "__TOC__": toc_html,
         "__UNIT_LABEL__": html.escape(unit_label),
         "__META__": "".join(meta_bits),
@@ -2068,11 +2183,10 @@ def render_lesson_page(
         "__PREV__": prev_html,
         "__NEXT__": next_html,
         "__GENERATED__": date.today().isoformat(),
-        "__JS__": LESSON_JS + QUIZ_JS + DECK_JS + VIVID_JS,
+        "__JS__": LESSON_JS + (ANSWER_JS if meta.get('_sheet') else QUIZ_JS) + DECK_JS + VIVID_JS + classroom.JS,
     }
-    for key, value in replacements.items():
-        page = page.replace(key, value)
-    return page
+    page = re.sub(r"__[A-Z][A-Z_]*?__", lambda m: replacements.get(m[0], m[0]), page)
+    return re.sub(r"(?m)^ +$", "", page)
 
 
 INDEX_CSS = COMMON_CSS + VIVID_CSS + r"""
@@ -2265,10 +2379,14 @@ def render_index_page(
     state: Optional[Dict[str, Any]] = None,
     course_dir_name: str = "",
 ) -> str:
-    lessons = [e for e in entries if e.get("kind") != "practice"]
-    practice_count = len(entries) - len(lessons)
-    total = len(lessons)
-    done = sum(1 for e in lessons if e.get("final_status") == "已完成")
+    lessons = [e for e in entries if e.get("kind", "lesson") == "lesson"]
+    practice_count = sum(e.get("kind")=="practice" for e in entries)
+    total = len({str(e.get("unit") or e["stem"]) for e in lessons})
+    plan = (state or {}).get("route",{}).get("total_units") or total
+    done = len({str(e.get("unit") or e["stem"]) for e in lessons if e.get("final_status") == "已完成"})
+    managed = (state or {}).get('schema') == curriculum.SCHEMA
+    if managed:
+        done = len(curriculum.completed(state))
     mastery = _mastery_view(state)
     weak = mastery["weak"]
     due_count = sum(1 for e in lessons if e.get("is_due"))
@@ -2376,6 +2494,8 @@ def render_index_page(
             )
         )
 
+    if managed:
+        action_html = curriculum.action_box(curriculum.decision(state))
     rows: List[str] = []
     for entry in entries:
         status = entry.get("final_status") or ""
@@ -2413,7 +2533,7 @@ def render_index_page(
                 " ".join(entry.get("tags", [])),
             ]
         )
-        unit_text = "练" if kind == "practice" else str(entry.get("unit") or "·")
+        unit_text = {"practice":"练","reteach":"讲","review":"复"}.get(kind, str(entry.get("unit") or "·"))
         rows.append(
             '<a class="lesson-row %s" href="%s" data-status="%s" data-kind="%s" data-search="%s">'
             '<span class="unit-badge">%s</span>'
@@ -2467,10 +2587,12 @@ def render_index_page(
   <header class="index-hero">
     <div class="eyebrow">teacher.skill · 课程讲义</div>
     <h1>__COURSE__</h1>
-    <p class="index-desc">所有单元的讲义与练习都保存在这里。答案默认折叠，先自己做一遍，再点开核对。</p>
+    <p class="index-desc">计划 __PLAN__ · 已生成 __TOTAL__ · 已完成 __DONE__</p>
+    <p id="recent" data-id="__CID__">最近位置 · 暂无本机阅读记录</p>
   </header>
+  __ACTION__HTML__
   <section class="stats" aria-label="学习统计">
-    <div class="stat"><strong>__TOTAL__</strong><span>单元总数</span></div>
+    <div class="stat"><strong>__TOTAL__</strong><span>已生成单元</span></div>
     <div class="stat"><strong>__DONE__</strong><span>已完成</span></div>
     <div class="stat"><strong>__DUE__</strong><span>待复习</span></div>
     <div class="stat"><strong>__WEAK__</strong><span>薄弱知识点</span></div>
@@ -2479,7 +2601,6 @@ def render_index_page(
   <p class="index-desc">完成度 __PERCENT__% · 更新于 __GENERATED__ · 练习卷 __PRACTICE__ 份</p>
   __DUE__HTML__
   __WEAK__HTML__
-  __ACTION__HTML__
   <div class="toolbar">
     <input id="search" type="search" placeholder="搜索单元 / 标题 / 标签…" aria-label="搜索讲义">
     <div class="filters">
@@ -2500,7 +2621,9 @@ def render_index_page(
     replacements = {
         "__VERSION__": VERSION,
         "__COURSE__": html.escape(course),
-        "__CSS__": INDEX_CSS,
+        "__CSS__": INDEX_CSS + (classroom.UI / 'home.css').read_text(encoding='utf-8'),
+        "__PLAN__": html.escape(str(plan)),
+        "__CID__": _escape((state or {}).get('course_id','')),
         "__TOTAL__": str(total),
         "__DONE__": str(done),
         "__DUE__": str(due_count),
@@ -2513,13 +2636,21 @@ def render_index_page(
         "__ACTION__HTML__": action_html,
         "__LIST__": list_html,
         "__DIR__": html.escape(course_dir_name or course),
-        "__JS__": INDEX_JS + VIVID_JS,
+        "__JS__": INDEX_JS + VIVID_JS + """
+(function(){
+  var recent=document.querySelector('#recent');
+  try{
+    var [scope,step,title]=JSON.parse(localStorage.getItem('teacher-recent:'+recent.dataset.id));
+    var name=scope.split('/').pop()+'.html';
+    var link=Array.from(document.querySelectorAll('.lesson-row')).find(a=>a.getAttribute('href')===name);
+    if(link){var a=document.createElement('a');a.href=link.href+'#'+encodeURIComponent(step);
+      a.textContent='最近读到 · '+title;recent.replaceChildren(a);}
+  }catch(_){}
+})();
+""",
     }
-    page = page.replace("__DUE__HTML__", due_html)
-    page = page.replace("__WEAK__HTML__", weak_html)
-    for key, value in replacements.items():
-        page = page.replace(key, value)
-    return page
+    pattern = "|".join(map(re.escape, sorted(replacements, key=len, reverse=True)))
+    return re.sub(pattern, lambda match: replacements[match[0]], page)
 
 
 # ---------------------------------------------------------------------------
@@ -2725,11 +2856,12 @@ def discover_state(course: str, explicit: Optional[str]) -> Optional[Path]:
     if explicit:
         path = Path(explicit)
         return path if path.exists() else path
-    candidate = Path("teachers") / safe_component(course) / "learning-state.json"
+    candidate = local_path(TEACHERS_DIR, safe_component(course), "learning-state.json")
     if candidate.exists():
         return candidate
     for path in sorted(Path(".").glob(DEFAULT_STATE_GLOB)):
         try:
+            local_path(str(path))
             data = json.loads(_read_text(path))
         except (OSError, UnicodeError, ValueError):
             continue
@@ -2801,6 +2933,9 @@ def build_lesson(
 
     folder = safe_component(course_dir_name or course)
     course_dir = output_root / folder
+    guard = output_root.parent / TEACHERS_DIR / folder / 'learning-state.json'
+    if output_root.name == DEFAULT_OUTPUT_DIR and guard.is_file() and json.loads(_read_text(guard)).get('schema') == curriculum.SCHEMA:
+        raise ValueError('该课已启用题卡版本。请使用 teacher.py publish 或 sync，避免旧构建器覆盖索引。')
     course_dir.mkdir(parents=True, exist_ok=True)
 
     kind = str(meta.get("kind") or "lesson").strip().lower()
@@ -2887,6 +3022,9 @@ def rebuild_course(
 ) -> List[Path]:
     folder = safe_component(course_dir_name or course)
     course_dir = output_root / folder
+    guard = output_root.parent / TEACHERS_DIR / folder / 'learning-state.json'
+    if output_root.name == DEFAULT_OUTPUT_DIR and guard.is_file() and json.loads(_read_text(guard)).get('schema') == curriculum.SCHEMA:
+        raise ValueError('该课已启用题卡版本。请使用 teacher.py publish 或 sync，避免旧构建器覆盖索引。')
     if not course_dir.exists():
         raise FileNotFoundError("课程目录不存在：%s" % course_dir)
     entries = scan_entries(course_dir)
@@ -2941,6 +3079,9 @@ def rebuild_index_only(
 ) -> Path:
     folder = safe_component(course_dir_name or course)
     course_dir = output_root / folder
+    guard = output_root.parent / TEACHERS_DIR / folder / 'learning-state.json'
+    if output_root.name == DEFAULT_OUTPUT_DIR and guard.is_file() and json.loads(_read_text(guard)).get('schema') == curriculum.SCHEMA:
+        raise ValueError('该课已启用题卡版本。请使用 teacher.py publish 或 sync，避免旧构建器覆盖索引。')
     if not course_dir.exists():
         raise FileNotFoundError("课程目录不存在：%s" % course_dir)
     entries = scan_entries(course_dir)
@@ -3018,9 +3159,11 @@ def _build_parser() -> argparse.ArgumentParser:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
-    output_root = Path(args.output_dir)
-    state_path = discover_state(args.course, args.state)
+    output_root = Path(args.output_dir).absolute()
     try:
+        if output_root == Path.cwd() / DEFAULT_OUTPUT_DIR:
+            local_path(DEFAULT_OUTPUT_DIR, safe_component(args.course_dir or args.course))
+        state_path = discover_state(args.course, args.state)
         if args.command == "build":
             result = build_lesson(
                 args.course,
@@ -3056,7 +3199,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 args.course, output_root, state_path, args.course_dir, args.quiet
             )
             return 0
-    except (FileNotFoundError, OSError, UnicodeError) as exc:
+    except (OSError, ValueError) as exc:
         _warn(str(exc))
         return 2
     return 1

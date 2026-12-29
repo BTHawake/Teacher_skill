@@ -36,9 +36,10 @@ except ImportError:
 # 常量
 # ---------------------------------------------------------------------------
 
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
-TEACHERS_DIR = os.path.join(PROJECT_ROOT, "teachers")
+if __package__:
+    from .course_paths import TEACHERS_DIR, local_path, safe_component
+else:
+    from course_paths import TEACHERS_DIR, local_path, safe_component
 
 VERSION_INITIAL = "1.0.0"
 
@@ -287,9 +288,15 @@ def slugify(text):
     return text
 
 
+def _profile_dir(slug):
+    if not slug or safe_component(slug, fallback="") != slug:
+        raise ValueError("slug 必须是单个有效目录名")
+    return str(local_path(TEACHERS_DIR, slug))
+
+
 def _ensure_teachers_dir():
     """确保 teachers/ 目录存在。"""
-    os.makedirs(TEACHERS_DIR, exist_ok=True)
+    local_path(TEACHERS_DIR).mkdir(parents=True, exist_ok=True)
 
 
 def _read_file_safe(filepath):
@@ -381,9 +388,10 @@ def create_teacher_profile(slug, name, subject, strategy_content=None, style_con
     Returns:
         dict: 操作结果，包含 success、path、message 等字段
     """
-    _ensure_teachers_dir()
-
-    teacher_dir = os.path.join(TEACHERS_DIR, slug)
+    try:
+        teacher_dir = _profile_dir(slug)
+    except ValueError as exc:
+        return {"success": False, "error": str(exc)}
 
     # 检查是否已存在
     if os.path.exists(teacher_dir) and os.listdir(teacher_dir):
@@ -468,7 +476,10 @@ def update_teacher_profile(slug, strategy_content=None, style_content=None):
     Returns:
         dict: 操作结果
     """
-    teacher_dir = os.path.join(TEACHERS_DIR, slug)
+    try:
+        teacher_dir = _profile_dir(slug)
+    except ValueError as exc:
+        return {"success": False, "error": str(exc)}
 
     # 检查档案是否存在
     if not os.path.exists(teacher_dir):
