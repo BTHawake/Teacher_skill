@@ -14,11 +14,11 @@ from urllib.parse import quote, unquote, urlparse
 from urllib.request import urlopen
 
 if __package__:
-    from . import lesson_html as html, check_lesson, verify_page, dsh_host, dsh_register, curriculum, assessment, teaching
+    from . import lesson_html as html, check_lesson, verify_page, dsh_host, dsh_register, curriculum, assessment, teaching, followup
     from .state_store import VERSION, ident, digest, read, dumps, atomic
     from .course_paths import course_key
 else:
-    import lesson_html as html, check_lesson, verify_page, dsh_host, dsh_register, curriculum, assessment, teaching
+    import lesson_html as html, check_lesson, verify_page, dsh_host, dsh_register, curriculum, assessment, teaching, followup
     from state_store import VERSION, ident, digest, read, dumps, atomic
     from course_paths import course_key
 
@@ -27,7 +27,7 @@ SCRIPTS = Path(__file__).resolve().parent
 
 def template_id():
     return digest([digest(f.read_bytes().replace(b'\r\n',b'\n')) for f in
-                   [SCRIPTS/'lesson_html.py', SCRIPTS/'classroom.py', SCRIPTS/'publication.py',
+                   [SCRIPTS/'lesson_html.py', SCRIPTS/'classroom.py', SCRIPTS/'paging.py', SCRIPTS/'state_store.py', SCRIPTS/'publication.py',
                     *sorted((SCRIPTS/'ui').glob('*.*'))]])[:16]
 
 
@@ -172,7 +172,9 @@ def index(course, state, files):
     files[course.public/'index.html'] = page
 
 
-def save(course, state, files):
+def save(course, state, files, *, activate=False):
+    if activate and state.get('reserves'):
+        followup.release(course, state, files, curriculum.decision(state))
     action = curriculum.refresh(state)
     index(course,state,files)
     course.commit(files,state)
@@ -200,6 +202,7 @@ def preview(course, args):
 
 
 def publish(course, args):
+    reserving = getattr(args,'command',None) == 'reserve'
     raw = args.file.read_text(encoding='utf-8-sig')
     errors, notes, meta, content, headings, quiz = check_lesson.inspect_lesson(raw)
     if errors:
@@ -231,6 +234,11 @@ def publish(course, args):
     caps = host['capabilities']
     with course.writing():
         state = course.get()
+        pool = state.get('reserves', {})
+        if reserving and (uid not in state['requirements'] or aid in state['artifacts'] or kind=='lesson'):
+            raise ValueError('预留材料须使用新编号和已登记单元，不能预留正课')
+        if not reserving and any(k.lower()==aid.lower() and not v.get('released') for k,v in pool.items()):
+            raise ValueError('编号已预留')
         if state.get('fixed_route') and uid not in state['requirements']:
             raise ValueError('单元不在教学路线内 ' + uid)
         units = state['route']['units']
@@ -306,13 +314,20 @@ def publish(course, args):
             if args.action_id and (action['action_id']!=args.action_id or purpose!=action['kind']
                     or uid!=action['unit_id'] or not set(action['target_concept_ids']).issubset(concepts)):
                 raise ValueError('下一步决策已变化或目标不匹配')
-            if (purpose == action['kind'] and action['unit_id']==uid and purpose!='lesson'
+            if (not reserving and purpose == action['kind'] and action['unit_id']==uid and purpose!='lesson'
                     and set(action['target_concept_ids']).issubset(concepts) and action['expected_count']!=count):
                 raise ValueError('实际题数与决策不符，期望 %d 题' % action['expected_count'])
             obj.update(purpose=purpose, prepared=meta.get('prepared') is True, sheet=assessment.key_for(sheet))
             if obj['sheet'] in state['sheets']:
                 raise ValueError('重复使用题卡版本')
-            state['sheets'][obj['sheet']] = digest(sheet)
+            if not reserving and any(v['sheet']==obj['sheet'] for v in pool.values()):
+                raise ValueError('题卡版本已预留')
+            if not reserving and pool:
+                prompts = set(followup.fingerprints(sheet))
+                if any(not v.get('released') and prompts.intersection(v['prompts']) for v in pool.values()):
+                    raise ValueError('题干与私有预留材料重复，请换题')
+            if not reserving:
+                state['sheets'][obj['sheet']] = digest(sheet)
             files[course.private/'sheets'/(obj['sheet']+'.json')] = dumps(sheet)
             files[course.private/'sources'/(aid+'@'+str(rev)+'.md')] = raw
             if args.copy_source and args.file.resolve() != (course.public/(aid+'.md')).resolve():
@@ -335,6 +350,11 @@ def publish(course, args):
                                     '<a href="index.html">'+html.html.escape(course.name)+'</a></div>',1)
             verify(course,filename,page,{'index.html',filename})
             obj['html_digest'] = digest(page.encode())
+            if reserving:
+                private = followup.reserve(course,state,obj,sheet,page,raw,args.window,args.error_type,delivery)
+                if private:
+                    save(course,state,private)
+                return dict(reserved=aid, duplicate=not private, revision=state["revision"])
             art[aid] = obj
             files[target] = page
             if dsh:

@@ -18,7 +18,7 @@
 .index-shell .next-box .btn{margin-top:8px}
 
 /* v5.2.0 dynamic learning plan */
-.plan-panel{margin:18px 0 22px;padding:22px;border:1px solid var(--border);border-radius:18px;background:var(--surface)}
+.plan-panel{margin:18px 0 22px;padding:22px;border:1px solid var(--border);border-radius:18px;background:var(--card)}
 .plan-heading{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
 .plan-heading h2{font-size:20px;margin:2px 0 6px}
 .plan-reason{margin:0;color:var(--muted);font-size:14px;line-height:1.6}
@@ -32,3 +32,8 @@
 .plan-status{font-size:12px;color:var(--muted);white-space:nowrap}
 .plan-foot{font-size:12px;color:var(--muted);margin:12px 0 0}
 @media(max-width:520px){.plan-panel{padding:16px}.plan-item{align-items:flex-start;gap:8px}.plan-status{font-size:11px}}
+.plan-item[aria-current=step]{border-left:4px solid var(--accent);background:var(--accent-soft)}
+.plan-item[aria-current=step] .plan-status{color:var(--accent);font-weight:700}
+.plan-other summary{cursor:pointer;min-height:40px;font-size:14px;padding-top:10px;color:var(--accent)}
+.plan-heading>div{min-width:0}
+@media print{.plan-other>ol{display:grid!important}}

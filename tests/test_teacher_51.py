@@ -166,7 +166,7 @@ class TeachingTests(unittest.TestCase):
             self.assertEqual(call('prepare',*params)['teaching']['task'],'general')
             self.assertEqual(before,c.state.read_bytes())
             call('sync',*params)
-            self.assertEqual(store.read(c.state)['meta']['version'],'5.2.0')
+            self.assertEqual(store.read(c.state)['meta']['version'],store.VERSION)
             self.assertEqual(c.get()['sheets'],state['sheets'])
 
     def test_stage_metrics_and_missing(self):

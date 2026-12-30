@@ -7,8 +7,10 @@ from datetime import date
 from pathlib import Path
 
 if __package__:
+    from . import followup
     from .state_store import digest, ident, normalize_state, SCHEMA
 else:
+    import followup
     from state_store import digest, ident, normalize_state, SCHEMA
 
 
@@ -41,7 +43,7 @@ def initialize(course, state, route=None):
     old = copy.deepcopy(state)
     state = normalize_state(state)
     reserved = {'workspace_id','course_id','sheets','grades','initial_concepts','requirements',
-                'artifacts','materials','skipped','schema','legacy'}
+                'artifacts','materials','skipped','schema','legacy','reserves'}
     conflict = reserved.intersection(state)
     if conflict:
         raise ValueError('旧字段冲突，已停止 ' + ','.join(sorted(conflict)))
@@ -139,6 +141,16 @@ def sources(course, state, uid):
     return result
 
 
+def goal(state, uid, unit):
+    explicit = str(unit.get("goal") or "").strip()
+    if explicit and explicit != unit.get("title"):
+        return explicit
+    targets = state["requirements"].get(uid, [])
+    if targets:
+        return "用新任务独立验证" + "、".join(targets)
+    return state["user"].get("learning_goal") or "备课时明确本单元的独立任务"
+
+
 def completed(state):
     concepts = state['mastery']['concepts']
     return [u for u, req in state['requirements'].items() if req and
@@ -152,30 +164,32 @@ def decision(state, today=None):
     today = today or date.today().isoformat()
     rows = route_units(state['route'])
 
-    def action(kind, uid='', targets=(), count=0, why='', missing=None, parent=''):
+    def action(kind, uid='', targets=(), count=0, why='', missing=None, parent='', window=None):
         eligible = [a for a in artifacts if a['unit_id'] == uid
                     and set(targets).issubset(a['concepts'])]
         original = next((a for a in eligible if a['kind'] == 'lesson'), None)
-        matches = [a for a in eligible if a['purpose'] == kind
+        error = records.get(targets[0], {}).get('error_type') if targets else None
+        matches = [a for a in eligible if a['purpose'] == kind and a.get('window') == window
+                   and (not a.get('error_filter') or a['error_filter'] == error)
                    and (not count or a['count'] == count)
                    and (kind == 'lesson' or (
                        a['sheet'] not in state.get('used_sheets', [])
                        and (a.get('grade_context') == digest(state['grades']) or
-                            (a.get('prepared') and a['purpose'] in ('variant','practice','review','reteach')))))]
+                            (a.get('reserved') or a.get('prepared') and a['purpose'] in ('variant','practice','review','reteach')))))]
         match = matches[-1] if matches else None
         if match:
             count = match['count']
-        fingerprint = [state['course_id'], kind, uid, targets, count, parent, state['grades'], missing]
+        fingerprint = [state['course_id'], kind, uid, targets, count, parent, state['grades'], missing, window, state.get('plan_revision',1)]
         return dict(action_id='a-' + digest(fingerprint)[:16], kind=kind, unit_id=uid,
                     target_concept_ids=list(targets), expected_count=count,
                     artifact_id=match['artifact_id'] if match else None,
                     href=match['filename'] if match else None,
                     original=original['filename'] if original else None,
                     source_revision=state['revision'], reason=why, missing=missing or [],
-                    submission_id=parent or None)
+                    submission_id=parent or None, window=window)
 
-    active = [(u, c, records.get(c, {})) for u, ids in state['requirements'].items()
-              if u not in state['skipped'] for c in ids]
+    active = [(u, c, records.get(c, {})) for u in rows
+              if u not in state['skipped'] for c in state['requirements'][u]]
     for u, c, r in active:
         if r.get('last_result') == 'missing':
             return action('missing', u, [c], len(r['missing']), '只补未答的小问', r['missing'], r['last_submission'])
@@ -187,8 +201,17 @@ def decision(state, today=None):
             return action('practice', u, [c], 2, '用两道短题分别检查依据和适用条件')
         if r.get('last_result') == 'assisted' and not r.get('advance_ready'):
             return action('variant' if r.get('first_pass_at') else 'first', u, [c], 1, '换新题无提示重测')
+    slots = followup.opportunities(state)
+    for slot in slots:
+        if slot['status']=='到期' and slot['unit'] not in state['skipped']:
+            window = slot['window']
+            return action('review', slot['unit'], [slot['target']], 1,
+                          followup.NAMES[window]+'，用新材料独立作答', window=window)
+    # A calendar date can roll over minutes after a pass. Do not pre-empt a
+    # reserved first-day independent check with an ordinary review of the same skill.
+    waiting = {s['target'] for s in slots if s['window']=='day1' and s['status']=='未到期'}
     for u, c, r in active:
-        if r.get('advance_ready') and r.get('next_review_at') and r['next_review_at'] <= today:
+        if c not in waiting and r.get('advance_ready') and r.get('next_review_at') and r['next_review_at'] <= today:
             return action('review', u, [c], 1, '间隔复习，先独立判断')
     first_open = next((u for u in rows if u not in done and u not in state['skipped']),None)
     if first_open and not state['requirements'][first_open]:

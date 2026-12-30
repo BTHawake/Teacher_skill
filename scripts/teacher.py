@@ -12,10 +12,10 @@ import zipfile
 from pathlib import Path
 
 if __package__:
-    from . import assessment, curriculum, publication, teaching
+    from . import assessment, curriculum, publication, teaching, planning, followup, outcomes
     from .state_store import Course, SCHEMA, VERSION, default_state, digest, dumps, ident, read, now
 else:
-    import assessment, curriculum, publication, teaching
+    import assessment, curriculum, publication, teaching, planning, followup, outcomes
     from state_store import Course, SCHEMA, VERSION, default_state, digest, dumps, ident, read, now
 
 
@@ -125,7 +125,7 @@ def export_records(course, state):
     target = directory/('records-'+str(time.time_ns())+'.zip')
     with zipfile.ZipFile(target,'x',compression=zipfile.ZIP_DEFLATED) as z:
         for p in [course.state, course.private/'legacy-answers.json', *(
-            f for part in ('submissions','grades','sheets') for f in (course.private/part).glob('*.json'))]:
+            f for part in ('submissions','grades','sheets','reserves') for f in (course.private/part).glob('*.json'))]:
             if p.is_file():
                 z.write(course.check(p),str(p.relative_to(course.private)))
     return {'export':str(target),'revision':state['revision']}
@@ -133,51 +133,20 @@ def export_records(course, state):
 
 def execute(args):
     if args.command == 'plan' and not getattr(args, 'course', None):
-        if args.file:
+        if args.file or args.expected_revision is not None:
             raise ValueError('计划写入必须指定 --course')
         return dict(teaching=teaching.brief('', {}, {}, args))
     if args.command == 'plan' and bool(args.file) != (args.expected_revision is not None):
         raise ValueError('计划写入必须同时提供 --file 与 --expected-revision')
     course = Course(args.workspace_root,args.course)
     if args.command == 'plan':
+        if not args.file:
+            return planning.view(course.get())
         with course.writing():
             state = course.get()
-            if args.file:
-                if args.expected_revision != state['revision']:
-                    raise ValueError('计划已被其他操作更新，请重新读取后再提交')
-                proposed = read(args.file)
-                if not isinstance(proposed, dict) or not isinstance(proposed.get('units'), list):
-                    raise ValueError('计划文件必须包含 units 数组')
-                old_units = curriculum.route_units(state['route'])
-                new_units = curriculum.route_units(proposed)
-                missing = set(old_units) - set(new_units)
-                if missing:
-                    raise ValueError('不能删除已有单元标识：' + ','.join(sorted(missing)))
-                for uid, old in old_units.items():
-                    new = new_units[uid]
-                    old_req = state['requirements'].get(uid, [])
-                    if new.get('required_concepts', old_req) != old_req:
-                        raise ValueError('本次计划调整不允许重写既有必修目标；请新增单元承载新目标')
-                previous = {'revision': state['revision'], 'at': now(),
-                            'unit_order': list(old_units), 'reason': str(proposed.get('change_reason') or 'AI 根据当前学情调整')}
-                state.setdefault('plan_history', []).append(previous)
-                if len(state['plan_history']) > 50:
-                    state['plan_history'] = state['plan_history'][-50:]
-                state['route'].update({k:v for k,v in proposed.items() if k in ('units','total_units','title','description')})
-                state['route']['total_units'] = len(new_units)
-                state['plan_revision'] = int(state.get('plan_revision', 1)) + 1
-                state['plan_updated_at'] = now()
-                state['plan_change_reason'] = previous['reason']
-                publication.save(course,state,{})
-            units = curriculum.route_units(state['route'])
-            completed = curriculum.completed(state)
-            return {'plan_revision': state.get('plan_revision',1),
-                    'revision': state['revision'], 'updated_at': state.get('plan_updated_at',''),
-                    'change_reason': state.get('plan_change_reason','初始学习路线'),
-                    'units': [{'id':uid,'title':u.get('title',uid),'goal':u.get('goal',''),
-                               'status':'已完成' if uid in completed else '已跳过' if uid in state.get('skipped',[]) else '进行中' if uid == curriculum.decision(state).get('unit_id') else '待学',
-                               'required_concepts':state['requirements'].get(uid,[])}
-                              for uid,u in units.items()]}
+            if planning.proposal(state, read(args.file), args.expected_revision):
+                publication.save(course, state, {}, activate=True)
+            return planning.view(state)
 
     cmd = args.command
     if cmd=='doctor':
@@ -193,7 +162,20 @@ def execute(args):
             return {'revision':course.get()['revision']}
     if cmd=='preview':
         return publication.preview(course,args)
-    if cmd=='publish':
+    if cmd=='followup':
+        if args.skip:
+            with course.writing():
+                state = course.get()
+                if state["revision"] != args.expected_revision:
+                    raise ValueError("需使用当前修订号")
+                slot = state.get("reserves", {}).get(args.skip)
+                if not slot or not slot["window"] or slot["sheet"] in state.get("used_sheets", []):
+                    raise ValueError("未找到可跳过的复测")
+                slot["skipped"] = now()
+                publication.save(course,state,{},activate=True)
+        state = course.get()
+        return dict(revision=state['revision'], opportunities=followup.opportunities(state))
+    if cmd in ('publish','reserve'):
         return publication.publish(course,args)
     if cmd=='migrate':
         return migrate(course,args)
@@ -214,10 +196,17 @@ def execute(args):
                     transfer_checked=spec.get('transfer_checked',False))
                 if not replay:
                     files[course.private/'grades'/(event['grade_id']+'.json')] = dumps(event)
-                    publication.save(course,state,files)
+                    if 'plan_update' in spec:
+                        planning.proposal(state,spec['plan_update'],args.expected_revision)
+                    publication.save(course,state,files,activate=True)
+                action = curriculum.decision(state)
+                unit = curriculum.route_units(state['route']).get(action['unit_id'],{})
+                profile = teaching.brief(course.name,state['route'],unit,args,state['user']['level'])
                 return dict(grade_id=event['grade_id'], duplicate=replay, revision=state['revision'],
                             results={k:r['result'] for k,r in event['results'].items()},
-                            next=curriculum.decision(state),completed=curriculum.completed(state))
+                            next=action, completed=curriculum.completed(state),
+                            plan_revision=state.get('plan_revision',1),
+                            author=followup.brief(state,action,profile))
             if cmd=='materials':
                 update_materials(state,course,args.file)
             elif cmd in ('skip','resume'):
@@ -229,9 +218,11 @@ def execute(args):
                     skipped.append(uid)
                 if cmd=='resume' and uid in skipped:
                     skipped.remove(uid)
-            return publication.save(course,state,files)
+            return publication.save(course,state,files,activate=True)
     state = course.get()
     action = curriculum.decision(state)
+    if cmd=='outcomes':
+        return outcomes.report(course,state)
     if cmd=='next':
         return action
     if cmd=='answers':
@@ -243,7 +234,7 @@ def execute(args):
         req = state['requirements'].get(uid,[])
         concepts = state['mastery']['concepts']
         return dict(teaching=teaching.brief(course.name,state['route'],info,args,state['user']['level']),
-                    unit_id=uid,goal=info.get('goal') or info.get('title') or state['user']['learning_goal'],
+                    unit_id=uid,goal=curriculum.goal(state,uid,info),
                     prerequisites=info.get('prerequisites',[]),level=state['user']['level'],
                     concepts=req, errors={c:concepts[c]['last_error'] for c in req if concepts.get(c,{}).get('last_error')},
                     sources=curriculum.sources(course,state,uid),template=publication.template_id(),
@@ -256,7 +247,7 @@ def parser():
     root.add_argument('--version',action='version',version=VERSION)
     commands = root.add_subparsers(dest='command',required=True)
     for name in ('plan','doctor','init','prepare','preview','publish','answers','submit','grade','next','migrate',
-                 'skip','resume','materials','recover','sync','export'):
+                 'skip','resume','materials','recover','sync','export','reserve','followup','outcomes'):
         p = commands.add_parser(name)
         if name in ('plan','init','prepare'):
             p.add_argument('--subject')
@@ -271,6 +262,14 @@ def parser():
             continue
         p.add_argument('--course',required=True)
         p.add_argument('--workspace-root',type=Path,default=Path.cwd())
+        if name=='followup':
+            p.add_argument('--skip')
+            p.add_argument('--expected-revision',type=int)
+        if name=='reserve':
+            p.add_argument('--window',choices=followup.WINDOWS)
+            p.add_argument('--error-type')
+            p.add_argument('--mode',choices=['offline','local'],default='offline')
+            p.set_defaults(remote=False,workspace='',action_id=None,copy_source=False)
         if name in ('doctor','publish'):
             p.add_argument('--workspace',default='')
             p.add_argument('--public-base',default='')
@@ -281,7 +280,7 @@ def parser():
             p.add_argument('--route',type=Path)
         if name=='init':
             p.add_argument('--materials',type=Path)
-        if name in ('preview','publish','grade','materials','submit'):
+        if name in ('preview','publish','grade','materials','submit','reserve'):
             p.add_argument('--file',type=Path,required=True)
         if name in ('skip','resume','prepare'):
             p.add_argument('--unit',required=name!='prepare')

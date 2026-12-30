@@ -18,6 +18,18 @@
 
 文史课也要追到这一步。比如讨论人物是否冷漠，先让学生找一句支持“冷漠”的原话，再圈出与这个解释冲突的动作。比较“冷漠”和“克制”各能解释哪些细节，指出还缺什么证据。不能用作者生平代替文本。没有原文就不要编造引句。
 
+## 推演、推导和比较
+
+在正课头部按需要选 `depth: trace` 或 `depth: derive`，配 walkthrough 或 paging。`depth: compare` 配对照表或 experiment。声明后必须写 objectives、sources、predict 或 first_step，以及每一小问的 criterion。核实每一步有依据、每一列名与当前数值相符。计算或状态变化跨步时，停在第一次会分歧的地方让学生预测，再展示后果。写作与阅读允许直接用原文和成品对照。
+
+页面置换用以下数据即可得到同一时间点的四种策略。注明初态、访问位和并列规则，保留一段文字解释关键分歧。详见 `examples/subjects/paging/lesson.md`。
+
+```paging
+{"frames":3,"refs":[1,2,3,1,4,2,5,1,2,3,4,5]}
+```
+
+walkthrough 每步可以单独给 columns。用 result 标记结果时重写列名。单精度结果用 `"binary32":{"hex":"0x3FF00000","exact":1.875}`，自动生成字段。完整对阶示范见 `examples/subjects/binary32/lesson.md`。
+
 ## 可用格式
 
 短任务可先给一段原文或一件作品，允许学生在纸上先起草，无须强加选择预测。用 first_step 明确动作。写作、语言题的 answer 放一个可行样例，criterion 列必要条件和可接受变体，explanation 解释该样例如何达标。口头或实操表现要说明需要提交什么可核对的证据，本地答题卡只接收文本或选项。

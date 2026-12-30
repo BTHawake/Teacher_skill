@@ -2171,7 +2171,7 @@ __ASK__
         "__COURSE__": html.escape(course),
         "__CSS__": COMMON_CSS + QUIZ_CSS + VIVID_CSS + classroom.CSS + (
             (classroom.UI/'experiment.css').read_text(encoding='utf-8')
-            if any(tag in content_html for tag in ('class="experiment"', 'class="gantt"')) else ''),
+            if any(tag in content_html for tag in ('class="experiment', 'class="gantt"')) else ''),
         "__ASK__": classroom.ASK,
         "__CHAT__": "" if standalone else '<a class="btn back-to-chat" id="back-to-chat" href="#" hidden>← 返回对话</a>',
         "__BODY_CLASS__": body_class,
@@ -2188,7 +2188,7 @@ __ASK__
         "__NEXT__": next_html,
         "__GENERATED__": date.today().isoformat(),
         "__JS__": LESSON_JS + (ANSWER_JS if meta.get('_sheet') else QUIZ_JS) + DECK_JS + VIVID_JS + classroom.JS + (
-            (classroom.UI/'experiment.js').read_text(encoding='utf-8') if 'class="experiment"' in content_html else ''),
+            (classroom.UI/'experiment.js').read_text(encoding='utf-8') if 'class="experiment' in content_html else ''),
     }
     page = re.sub(r"__[A-Z][A-Z_]*?__", lambda m: replacements.get(m[0], m[0]), page)
     return re.sub(r"(?m)^ +$", "", page)
@@ -2500,34 +2500,53 @@ def render_index_page(
         )
 
     if managed:
-        action_html = curriculum.action_box(curriculum.decision(state))
+        decision_now = curriculum.decision(state)
+        action_html = curriculum.action_box(decision_now)
     plan_html = ""
     if managed:
         route_units = curriculum.route_units(state.get('route', {}))
-        completed_units = curriculum.completed(state)
-        decision_now = curriculum.decision(state)
+        completed_units = set(curriculum.completed(state))
+        skipped_units = set(state['skipped'])
         current_uid = decision_now.get('unit_id')
         plan_rows = []
         for uid, unit in route_units.items():
             status = ('已完成' if uid in completed_units else
-                      '已跳过' if uid in state.get('skipped', []) else
+                      '已跳过' if uid in skipped_units else
                       '正在学习' if uid == current_uid else '待学')
-            goal = unit.get('goal') or unit.get('title') or uid
+            goal = curriculum.goal(state, uid, unit)
             plan_rows.append(
-                '<li class="plan-item"><span class="plan-unit">%s</span>'
+                '<li class="plan-item"%s><span class="plan-unit">%s</span>'
                 '<span class="plan-copy"><strong>%s</strong><small>%s</small></span>'
                 '<span class="plan-status">%s</span></li>' %
-                (html.escape(uid), html.escape(str(unit.get('title') or uid)),
+                (' aria-current="step"' if uid==current_uid else '', html.escape(uid), html.escape(str(unit.get('title') or uid)),
                  html.escape(str(goal)), html.escape(status)))
         if plan_rows:
+            active = next((i for i,uid in enumerate(route_units) if uid==current_uid), 0)
+            def collapse(rows, label):
+                return ('<details class="plan-other"><summary>%s · %d 个单元</summary><ol class="plan-list">%s</ol></details>'
+                        % (label, len(rows), ''.join(rows))) if rows else ''
+            if len(plan_rows)>5:
+                visible = collapse(plan_rows[:active],"查看前面安排") + '<ol class="plan-list">' + ''.join(
+                    plan_rows[active:active+3]) + '</ol>' + collapse(plan_rows[active+3:],"查看后续安排")
+            else:
+                visible = '<ol class="plan-list">'+''.join(plan_rows)+'</ol>'
             plan_html = (
                 '<section class="plan-panel"><div class="plan-heading"><div>'
-                '<p class="eyebrow">LEARNING PLAN · AI 可动态调整</p><h2>目前的学习计划</h2>'
+                '<p class="eyebrow">已完成 %d / %d 个单元</p><h2>目前的学习计划</h2>'
                 '<p class="plan-reason">%s</p></div><span class="plan-revision">计划 v%s</span></div>'
-                '<ol class="plan-list">%s</ol><p class="plan-foot">计划调整会保留单元标识、成绩与历史记录；'
-                '如需调整，让 AI 读取当前计划后提交新修订。</p></section>' %
-                (html.escape(str(state.get('plan_change_reason') or '按既定学习路线推进；AI 会依据答题证据调整后续顺序。')),
-                 html.escape(str(state.get('plan_revision', 1))), ''.join(plan_rows)))
+                '%s<p class="plan-foot">调整计划会保留成绩与学习记录。'
+                '有新的目标或时间限制时，可以告诉老师。</p></section>' %
+                (len(completed_units),len(route_units),html.escape(str(state.get('plan_change_reason') or '按初始路线学习。老师可根据独立作答情况调整后续顺序。')),
+                 html.escape(str(state.get('plan_revision', 1))), visible))
+            windows = curriculum.followup.opportunities(state)
+            if windows:
+                lines = []
+                for slot in windows:
+                    timing = (' · '+slot['opens'][:16].replace("T"," ")+' 至 '+slot['closes'][:16].replace("T"," ")+' UTC'
+                              if slot['status'] in ('未到期','到期') else '')
+                    text = slot['target']+' · '+curriculum.followup.NAMES[slot['window']]+' · '+slot['status']+timing
+                    lines.append('<li>'+html.escape(text)+'</li>')
+                plan_html += '<section class="due-box"><h2>独立复测</h2><ul>'+''.join(lines)+'</ul></section>'
     rows: List[str] = []
     for entry in entries:
         status = entry.get("final_status") or ""

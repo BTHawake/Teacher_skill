@@ -1,8 +1,15 @@
 """Small, data-only lesson interactions. Generated pages need no runtime files."""
 import html
 import json
+import re
+import struct
 from pathlib import Path
 from typing import Any, Dict, List
+
+if __package__:
+    from . import paging
+else:
+    import paging
 
 UI = Path(__file__).with_name("ui")
 CSS = (UI / "classroom.css").read_text(encoding="utf-8")
@@ -45,6 +52,24 @@ def _predict(data: Dict[str, Any]) -> str:
     )
 
 
+def _binary32(spec):
+    """Derive labels from one bit pattern and cross-check an optional exact value."""
+    if not isinstance(spec, dict) or not re.fullmatch(r"0[xX][0-9a-fA-F]{8}", str(spec.get("hex"))):
+        raise ValueError("binary32.hex 应为 8 位十六进制编码")
+    bits = int(spec["hex"], 16)
+    sign, exponent, fraction = bits >> 31, (bits >> 23) & 255, bits & 0x7fffff
+    value = struct.unpack(">f", bits.to_bytes(4, "big"))[0]
+    if "exact" in spec:
+        expected = spec["exact"]
+        if (type(expected) not in (int, float) or exponent == 255 or value != expected
+                or (expected == 0 and str(expected).startswith("-") != bool(sign))):
+            raise ValueError("binary32 编码与指定的精确值不符")
+    kind = (("NaN" if fraction else "无穷") if exponent == 255 else
+            "规格化" if exponent else "非规格化" if fraction else "零")
+    return (["结果类型", "符号 S", "阶码 E", "尾数字段 M", "单精度编码", "解码值"],
+            [kind, str(sign), f"{exponent:08b}", f"{fraction:023b}", f"0x{bits:08X}", str(value)])
+
+
 def _walk(data: Dict[str, Any]) -> str:
     title = _text(data.get("title"), "title")
     steps = _items(data, "steps")
@@ -55,14 +80,24 @@ def _walk(data: Dict[str, Any]) -> str:
     for i, step in enumerate(steps, 1):
         if not isinstance(step, dict):
             raise ValueError("steps 中的每一步应为对象")
+        labels = step.get("columns", columns)
         values = step.get("values", [])
-        if not isinstance(values, list) or len(values) != len(columns):
+        if "binary32" in step:
+            if "values" in step or "columns" in step:
+                raise ValueError("binary32 自动生成结果栏，不能另配标签或值")
+            labels, values = _binary32(step["binary32"])
+        elif step.get("result") and "columns" not in step and columns:
+            raise ValueError("结果步骤应显式指定 columns，避免沿用输入栏")
+        if not isinstance(labels, list) or not isinstance(values, list) or len(values) != len(labels):
             raise ValueError("第 %d 步的 values 与 columns 数量不符" % i)
         focus = step.get("focus", 0)
-        if type(focus) is not int or not 0 <= focus <= len(columns):
+        if type(focus) is not int or not 0 <= focus <= len(labels):
             raise ValueError("focus 从 1 开始，0 表示不突出任何一列")
         cells = []
-        for j, (label, val) in enumerate(zip(columns, values), 1):
+        for j, (label, val) in enumerate(zip(labels, values), 1):
+            if ("尾数" in str(label) and re.fullmatch(r"0[xX][0-9a-fA-F]{8}",str(val))
+                    and int(val,16) > 0x7fffff and re.search(r"[AB甲乙]|23 位|单精度",str(label))):
+                raise ValueError("第 %d 步的编码超出单精度尾数字段，请核对输入栏或改用 binary32" % i)
             cells.append(
                 '<div class="tile%s"><small>%s</small><strong>%s</strong></div>'
                 % (" focus" if j == focus else "", _text(label, "column"), _text(val, "value"))
@@ -70,7 +105,8 @@ def _walk(data: Dict[str, Any]) -> str:
         panels.append(
             '<section class="walk-panel"><div class="calc">%s</div>%s<p>%s</p></section>'
             % (_text(step.get("line"), "line"),
-               '<div class="tiles">%s</div>' % "".join(cells) if cells else "",
+               ('<div class="tiles binary-fields">%s</div>' if "binary32" in step else
+                '<div class="tiles">%s</div>') % "".join(cells) if cells else "",
                _text(step.get("why"), "why"))
         )
     return (
@@ -151,7 +187,7 @@ def _experiment(data):
             '<div aria-live="polite" aria-atomic="true">' + ''.join(panels) + '</div></div>')
 
 
-BLOCKS = {'predict': _predict, 'walkthrough': _walk, 'experiment': _experiment, 'gantt': _gantt}
+BLOCKS = {'paging': paging.render, 'predict': _predict, 'walkthrough': _walk, 'experiment': _experiment, 'gantt': _gantt}
 
 
 def render_block(kind: str, raw: str) -> str:

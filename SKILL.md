@@ -10,7 +10,7 @@ description: >
   当用户说"教我"、"帮我学"、"帮我理解"、"模仿XX老师的教学风格"或上传资料要求学习时触发。
   不要在用户只是问一个简单问题时触发——只在涉及系统性学习/教学时激活。
 argument-hint: "[topic or paste materials]"
-version: 5.2.0
+version: 5.3.0
 user-invocable: true
 allowed-tools: Read, Write, Edit, Bash, WebSearch, WebFetch
 triggers:
@@ -73,6 +73,13 @@ triggers:
 6. “答好了”先用 answers，按编号与版本批改。给学生的回复用题号、具体依据、一处可改进之处和下一步。回执、字段名、内部评分和路径排查信息留在教师端。离线 JSON 用 `submit --file 答卷.json` 导入本课程。旧协议用 `answers --legacy`，帮助未知时不发独立凭据。先指出已答对的依据，再定位第一处分歧，只追问未回答的部分。相似度不能说明是否看过解答。开放题按 criterion 逐问判断，接受合理异解。学生自述获得外部帮助时在相应 mark 写 `evidence: assisted`，独立性不明用 unknown，目标动作未见时写 missing 并说明需补的证据。评分文件放在私有目录。用 `grade --submission-id 编号 --expected-revision 修订号 --file 评分.json` 写入。
 7. 沿用返回的 next。missing 只补缺问，partial 做短练，fail 换表征，三次同类错误查先修。新任务用 `publish --action-id 编号`，题数和目标要相符。独立首轮通过再用真正改变条件的新题，核对后标记 transfer_checked。只改数字、辅助答对、普通练习都不能替代独立变式。全部必修概念通过再推进。按学生选择 skip 或 resume；每一至两个单元做小评估，间隔复习另行检查。
 8. 学生追问时先回应当前跳步。求助框默认整理可复制草稿，只有授权插件支持时才可发给当前会话。纠错先核材料，重建受影响的页面。既有成绩修正要保留原评分和原因。迁移、重建、重绑和安装均不作为常规备课动作。
+
+## 讲解和后续任务
+
+- 读 prepare 的 teaching.depth_check。省去重复读取和重复发布，始终保留原文依据、关键中间步骤、反例、验算和对当前错误的具体反馈。先让学生试，再走完一例，最后撤去支架换情境。按推演、推导或比较需要选 depth，见讲稿模板。
+- 若证据明确，把稳定的错因码写入对应 mark.error_type。需要调计划时可将完整的计划提案放在评分顶层 plan_update，和评分一起按课程 revision 写入。change_reason 对学生公开，只描述调整理由。不要在同轮重复提交。
+- 批改返回的 next.href 可用时，核对目标和页面后直接给入口。没有入口且 author 有值时，用其 gaps、missing、strategy、targets 和 count 写一份真正针对当前困难的讲稿，通过 publish --action-id 发布并核对入口，避免只告诉学生“待生成”。不为节省调用跳过必要补讲。
+- 可用 reserve 预留已核对的易错点练习。若安排了保持性检测，使用两份新 review 题，分别预留 day1、day7。续学先看 followup，到期时 sync 更新入口。outcomes 只看覆盖和独立证据。具体参数按需见 `docs/v5.3.0-教学与计划.md`。
 
 ## 其他按需加载
 

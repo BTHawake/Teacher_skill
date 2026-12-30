@@ -62,7 +62,16 @@ def brief(course, route, unit, args, learner=None):
     if task not in tuple(PROFILES) or level not in tuple(LEVELS) or type(exam) is not bool:
         raise ValueError('请核对 teaching.task、level 和 exam')
     opener, model, evidence, transfer, media = PROFILES[task]
-    return dict(subject=subject or '未指定', task=task, level=level, scaffold=LEVELS[level],
+    cue = {
+        'procedure':'先展示每次操作前后的状态，再指出第一个会改变结果的选择。过程较长时使用 depth: trace。',
+        'reason':'保留中间量、单位和反算，解释何时失效。多步计算可用 depth: derive。',
+        'evidence':'对齐原文、推断、竞争解释和证据缺口。并排比较时用 depth: compare。',
+        'language':'先写听者可能理解的意思，再对照最少改动的两种表达。',
+        'create':'对照作品修改前后，用受众的任务检验改动，允许合理异解。',
+        'decision':'改变一个约束或偏好，展示选择如何翻转及何时无解。',
+        'recall':'撤掉提示，再反向提取，并说明一个近邻为什么不合适。'
+    }.get(task,'把关键判断和理由连起来，用一个边界情况复核。')
+    return dict(depth_check=cue,subject=subject or '未指定', task=task, level=level, scaffold=LEVELS[level],
                 opener=opener, model=model, evidence=evidence, transfer=transfer, optional_media=media,
                 exam=exam, assessment=('按明确的考试范围对照题型和给分点，区分真题与自拟题。'
                                       if exam else '在真实用途下独立完成，按可观察表现给反馈。'))

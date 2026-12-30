@@ -288,6 +288,7 @@ def apply_event(concepts, event):
                      correct_streak=0, review_count=0, next_review_at='', recheck=kind == 'review')
             continue
         if result == 'partial':
+            c['error_type'] = next(m['error_type'] for _, m in items if m['result'] == 'partial')
             c['level'] = max(1,c.get('level',0))
             c['fail_count'] = 0
             c['last_error'] = next(m['reason'] for _, m in items if m['result'] == 'partial')
@@ -300,6 +301,7 @@ def apply_event(concepts, event):
                 c['fail_count'] = 0
             continue
         if kind == 'first' and not c.get('advance_ready'):
+            c.setdefault('baseline_at',event.get('original_grade_time',event['at']))
             c.update(first_pass_at=event.get('original_grade_time',event['at']), first_sheet=event['sheet'],
                      first_prompts=event['prompts'], level=2, advance_ready=False, variant_passed=False)
         elif kind == 'variant' and (not c.get('advance_ready') and c.get('first_pass_at') and event['received_at'] > c['first_pass_at']

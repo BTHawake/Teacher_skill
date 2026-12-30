@@ -36,6 +36,7 @@ jobs:
       - run: node tests/answers_v2.cjs
       - run: node tests/experiment.cjs
       - run: python tests/course_cycle.py
+      - run: python tests/adaptive_cycle.py
       - run: python -m pip install playwright
       - run: python -m playwright install --with-deps chromium
       - run: python tests/browser_check.py

@@ -190,3 +190,10 @@ details.hint[open] .answer-body{padding:12px 0}
  .quiz-text{font-size:16px}
 }
 @media print{.quiz-card [hidden].quiz-answer{display:none!important}.quiz-question:has(.quiz-answer[hidden]) .scaffold{display:none}}
+
+.tile,.calc{overflow-wrap:anywhere;min-width:0}
+.tiles .tile{flex-basis:90px}
+.tiles .tile strong{font-size:clamp(17px,3vw,23px)}
+.tiles.binary-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.binary-fields .tile:nth-child(4),.binary-fields .tile:nth-child(5){grid-column:1/-1}
+.binary-fields .tile strong{font-size:clamp(14px,3.7vw,20px)}

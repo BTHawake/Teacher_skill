@@ -98,6 +98,24 @@ def inspect_lesson(raw: str):
             notes.append("检查开场是否有可尝试的任务，可在 first_step 写出具体动作")
         if not lesson.as_list(meta.get("sources")):
             notes.append("使用外部材料时注明出处，自拟内容标明为自拟")
+    depth = meta.get('depth')
+    if depth in ('trace','derive','compare'):
+        if depth in ('trace','derive') and not any(x in content for x in
+                ('class="walk"', 'class="experiment paging"')):
+            errors.append("本课已声明逐步推演，需提供 walkthrough 或 paging")
+        if depth == 'compare' and not any(x in content for x in ('<table', 'class="experiment')):
+            errors.append("对照课需提供可比较的材料表或情境实验")
+        if not lesson.as_list(meta.get("objectives")) or not lesson.as_list(meta.get("sources")):
+            errors.append("请写明本课目标及材料范围")
+        if 'class="predict"' not in content and missing(meta.get('first_step')):
+            errors.append("请给读者一次明确的预测或试做")
+        for parent in quiz.get("questions", []):
+            items = parent.get('parts',[parent]) if isinstance(parent,dict) else []
+            if not isinstance(items,list) or any(not isinstance(p,dict) or missing(p.get("criterion")) for p in items):
+                errors.append("逐问明确独立任务的判据")
+                break
+    elif depth is not None and depth not in ('standard', 'free'):
+        notes.append('未识别的 depth，沿用基础检查')
     return errors, notes, meta, content, headings, renderer.quiz
 
 

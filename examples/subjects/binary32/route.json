@@ -1,0 +1,18 @@
+{
+  "example_id": "teacher-53-binary32",
+  "teaching": {
+    "subject": "408",
+    "task": "reason",
+    "level": "beginner"
+  },
+  "units": [
+    {
+      "id": "U1",
+      "title": "单精度编码与对阶",
+      "goal": "拆解单精度位串，能说明对阶的依据，完成相消后的规格化并反向验算。",
+      "required_concepts": [
+        "单精度编码与对阶"
+      ]
+    }
+  ]
+}

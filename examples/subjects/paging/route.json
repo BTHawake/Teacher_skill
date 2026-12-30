@@ -1,0 +1,18 @@
+{
+  "example_id": "teacher-53-paging",
+  "teaching": {
+    "subject": "408",
+    "task": "procedure",
+    "level": "beginner"
+  },
+  "units": [
+    {
+      "id": "U1",
+      "title": "页面置换与缺页",
+      "goal": "给定页框数与访问串，能定位四种策略第一次分歧，核算缺页并判断增加页框的影响。",
+      "required_concepts": [
+        "页面置换与缺页"
+      ]
+    }
+  ]
+}

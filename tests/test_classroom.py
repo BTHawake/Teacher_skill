@@ -70,6 +70,29 @@ class ClassroomTests(unittest.TestCase):
             errors, _ = check_lesson.check("```predict\n{}\n```")
         self.assertTrue(any("组件" in e for e in errors))
 
+    def test_walk_result_switches_labels(self):
+        steps = [dict(line="原数", values=["2.5"], why="输入"),
+                 dict(line="求和", result=True, columns=["结果"], values=["1.875"], why="对阶")]
+        data=dict(title="换栏", columns=["A"], steps=steps)
+        block=classroom._walk(data)
+        self.assertIn("<small>结果</small><strong>1.875</strong>",block)
+        del steps[1]["columns"]
+        with self.assertRaises(ValueError):
+            classroom._walk(data)
+
+    def test_binary32_uses_derived_fields(self):
+        spec=dict(hex="0x3ff00000", exact=1.875)
+        data=dict(title="编码",columns=["B 的尾数"],steps=[
+            dict(line="原数",values=["1.01"],why="输入"),
+            dict(line="结果",why="左规",binary32=spec)])
+        result=classroom._walk(data).split('class="walk-panel"')[-1]
+        self.assertNotIn("B 的尾数",result)
+        for s in ["01111111","111"+"0"*20,"单精度编码","0x3FF00000","1.875"]:
+            self.assertIn(s,result)
+        spec["exact"]=-0.625
+        with self.assertRaises(ValueError):
+            classroom._walk(data)
+
     def test_essay_walkthrough(self):
         block = classroom.render_block("walkthrough", json.dumps({
             "title": "证据", "steps": [{"line": "x", "why": "a"}, {"line": "y", "why": "b"}]}))

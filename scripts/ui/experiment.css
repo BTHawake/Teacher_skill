@@ -26,3 +26,18 @@
   .case-panel{break-inside:avoid;margin-bottom:14pt}
   .area-grid i{border:1px solid}
 }
+
+.paging .case-panel{font-size:15px;line-height:1.55}
+.policies{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr))}
+.policy{position:relative;min-width:0;padding:14px;background:var(--bg);border:1px solid var(--border);border-radius:12px}
+.policy header,.ref-stream,.frames{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.policy header{justify-content:space-between;margin-bottom:10px}
+.policy header span,.policy small{color:var(--muted);font-size:13px}
+.policy p,.policy p:last-child{margin:3px 0;font-size:14px}
+.ref-stream{margin:12px 0 16px}
+.frames{margin:5px 0 10px}
+.frames b,.ref-stream span{background:var(--card);border:1px solid var(--border);border-radius:6px;text-align:center;min-width:26px;padding:3px;font-variant-numeric:tabular-nums}
+.frames b{flex:1}
+.paging .chosen{background:var(--warm-bg);color:var(--warm);border:2px solid var(--warm);padding:2px;font-weight:700}
+.clock-ring{width:124px;display:block;margin:5px auto}
+@media print{.policies{grid-template-columns:1fr 1fr}.policy{break-inside:avoid}}

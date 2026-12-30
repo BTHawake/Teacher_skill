@@ -15,7 +15,7 @@ if __package__:
 else:
     from course_paths import safe_component, course_key
 
-VERSION = '5.2.0'
+VERSION = '5.3.0'
 SCHEMA = 'teacher.skill/state/v2'
 
 
@@ -173,6 +173,11 @@ class Course:
         for field in ('sheets', 'artifacts', 'grades', 'requirements', 'materials'):
             if not isinstance(state.get(field), dict):
                 raise ValueError('缺少课程数据 ' + field)
+        if __package__:
+            from .planning import reconcile
+        else:
+            from planning import reconcile
+        reconcile(state)
         return state
 
     @contextmanager
